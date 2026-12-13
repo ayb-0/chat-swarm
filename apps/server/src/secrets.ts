@@ -19,11 +19,20 @@ export class Secrets {
     return [iv, cipher.getAuthTag(), data].map((part) => part.toString("base64")).join(".");
   }
 
-  decrypt<T>(sealed: string): T {
-    const [iv, tag, data] = sealed.split(".").map((part) => Buffer.from(part, "base64"));
-    const decipher = createDecipheriv("aes-256-gcm", this.key, iv!);
-    decipher.setAuthTag(tag!);
-    return JSON.parse(Buffer.concat([decipher.update(data!), decipher.final()]).toString("utf8")) as T;
+  /**
+   * Returns undefined for a value sealed with another key, e.g. after
+   * ENCRYPTION_KEY changed. Callers treat that as "not connected", so the
+   * streamer logs in again instead of the server failing to start.
+   */
+  decrypt<T>(sealed: string): T | undefined {
+    try {
+      const [iv, tag, data] = sealed.split(".").map((part) => Buffer.from(part, "base64"));
+      const decipher = createDecipheriv("aes-256-gcm", this.key, iv!);
+      decipher.setAuthTag(tag!);
+      return JSON.parse(Buffer.concat([decipher.update(data!), decipher.final()]).toString("utf8")) as T;
+    } catch {
+      return undefined;
+    }
   }
 }
 

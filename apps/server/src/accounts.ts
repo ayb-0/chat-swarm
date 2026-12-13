@@ -117,7 +117,7 @@ export class Accounts {
 
   async keys(streamerId: string): Promise<StreamerKeys> {
     const [row] = await this.db.query<{ keys: string }>("SELECT keys FROM streamers WHERE id = $1", [streamerId]);
-    return this.secrets.decrypt<StreamerKeys>(row!.keys);
+    return this.secrets.decrypt<StreamerKeys>(row!.keys) ?? (await this.resetKeys(streamerId));
   }
 
   /** Replaces all three keys. Old dock, overlay and agent links stop working. */
@@ -163,8 +163,9 @@ export class Accounts {
       "SELECT tokens FROM platform_accounts WHERE platform = $1 AND platform_user_id = $2",
       [platform, platformUserId],
     );
-    if (!row) throw new Error(`No ${platform} account ${platformUserId}`);
-    return this.secrets.decrypt<TokenSet>(row.tokens);
+    const tokens = row && this.secrets.decrypt<TokenSet>(row.tokens);
+    if (!tokens) throw new Error(`No usable ${platform} login for ${platformUserId}; log in again`);
+    return tokens;
   }
 
   async saveTokens(platform: Platform, platformUserId: string, tokens: TokenSet): Promise<void> {
@@ -196,6 +197,7 @@ export class Accounts {
     if (!row) return undefined;
 
     const credentials = this.secrets.decrypt<ToolCredentials>(row.secret);
+    if (!credentials) return undefined;
     switch (credentials.kind) {
       case "streamlabs-socket":
         return { token: credentials.token, type: "socket" };
@@ -224,7 +226,8 @@ export class Accounts {
       "SELECT platform_user_id, login, tokens FROM bot_accounts WHERE platform = $1",
       [platform],
     );
-    return row && { platformUserId: row.platform_user_id, login: row.login, tokens: this.secrets.decrypt<TokenSet>(row.tokens) };
+    const tokens = row && this.secrets.decrypt<TokenSet>(row.tokens);
+    return tokens && { platformUserId: row.platform_user_id, login: row.login, tokens };
   }
 
   async saveBotTokens(platform: Platform, tokens: TokenSet): Promise<void> {
