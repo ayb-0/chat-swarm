@@ -12,6 +12,9 @@ export interface PromptStore {
   markSeen(donationKey: string): Promise<boolean>;
   /** All prompts created since `since`, oldest first. For stats. */
   since(since: Date): Promise<Prompt[]>;
+  /** Viewers whose ideas are ignored, lowercase. */
+  blockedViewers(): Promise<string[]>;
+  setBlocked(viewer: string, blocked: boolean): Promise<void>;
 }
 
 export function postgresPromptStore(db: Database, streamerId: string): PromptStore {
@@ -54,6 +57,23 @@ export function postgresPromptStore(db: Database, streamerId: string): PromptSto
       );
       return rows.length > 0;
     },
+
+    async blockedViewers() {
+      const rows = await db.query<{ viewer: string }>(
+        "SELECT viewer FROM blocked_viewers WHERE streamer_id = $1 ORDER BY viewer",
+        [streamerId],
+      );
+      return rows.map((row) => row.viewer);
+    },
+
+    async setBlocked(viewer, blocked) {
+      await db.query(
+        blocked
+          ? "INSERT INTO blocked_viewers (streamer_id, viewer) VALUES ($1, $2) ON CONFLICT DO NOTHING"
+          : "DELETE FROM blocked_viewers WHERE streamer_id = $1 AND viewer = $2",
+        [streamerId, viewer],
+      );
+    },
   };
 }
 
@@ -61,6 +81,7 @@ export function postgresPromptStore(db: Database, streamerId: string): PromptSto
 export function memoryPromptStore(): PromptStore {
   const prompts = new Map<string, Prompt>();
   const seen = new Set<string>();
+  const blocked = new Set<string>();
   return {
     async loadRecent(limit) {
       return [...prompts.values()].slice(-limit);
@@ -78,6 +99,13 @@ export function memoryPromptStore(): PromptStore {
     },
     async since(since) {
       return [...prompts.values()].filter((p) => p.history[0]!.at >= since);
+    },
+    async blockedViewers() {
+      return [...blocked].sort();
+    },
+    async setBlocked(viewer, isBlocked) {
+      if (isBlocked) blocked.add(viewer);
+      else blocked.delete(viewer);
     },
   };
 }

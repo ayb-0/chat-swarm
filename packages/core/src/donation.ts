@@ -40,13 +40,25 @@ export interface SwarmRules {
   maxLength: number;
   /** Minimum amount per currency. Currencies without an entry have no minimum. */
   minimums: Record<string, number>;
+  /** Ideas containing any of these (case-insensitive) are skipped without reaching moderators. */
+  blockedWords: string[];
 }
 
 export const DEFAULT_RULES: SwarmRules = {
   keyword: "!swarm",
   maxLength: 300,
   minimums: { USD: 5, EUR: 5, GBP: 5, BITS: 500, KICKS: 500 },
+  blockedWords: [],
 };
+
+/**
+ * The first blocked word the text contains, if any. Matches inside words too,
+ * because trolls write "xslurx"; streamers should list words that are never harmless.
+ */
+export function findBlockedWord(text: string, blockedWords: string[]): string | undefined {
+  const lower = text.toLowerCase();
+  return blockedWords.find((word) => word.trim() && lower.includes(word.trim().toLowerCase()));
+}
 
 /**
  * Returns the viewer's prompt if this donation should become one, or null if it

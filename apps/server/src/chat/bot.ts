@@ -63,6 +63,15 @@ export class ChatBot {
         if (command === "!undo") this.queue.undo(prompt.id, by);
         break;
       }
+      case "!swarmblock": {
+        const prompt = this.queue.findByNumber(Number(argument?.replace("#", "")));
+        if (!prompt) return this.say("Add the idea's number, like !swarmblock 3.");
+        void this.queue.blockViewer(prompt.donation.viewer, by).then(
+          () => this.say(`${prompt.donation.viewer}'s ideas are ignored from now on.`),
+          () => this.say("Could not block that viewer. Try again from the queue."),
+        );
+        break;
+      }
       case "!pause":
         this.queue.setPaused(true);
         break;
@@ -98,13 +107,16 @@ function announce(prompt: Prompt, keyword: string, position: number | undefined)
 
   switch (prompt.status) {
     case "pending": {
-      const warning = prompt.safety.level === "warn" ? ` ⚠ ${prompt.safety.reason}.` : "";
-      return `#${number} from ${viewer}: "${short(text)}"${warning} Mods: !approve ${number} or !skip ${number}`;
+      // Never repeat an idea before a moderator read it: trolls would make the bot say anything.
+      const warning = prompt.safety.level === "warn" ? " (flagged)" : "";
+      return `New idea #${number} from ${viewer}${warning}. Mods: read it in the queue, then !approve ${number} or !skip ${number}`;
     }
     case "approved":
+      // Sent again after a lost delivery: chat already heard about it.
+      if (prompt.history.at(-2)?.status === "delivered") return undefined;
       return position === 1 || position === undefined
-        ? `#${number} approved, the swarm builds it next.`
-        : `#${number} approved, ${ordinal(position)} in line.`;
+        ? `#${number} approved: "${short(text)}". The swarm builds it next.`
+        : `#${number} approved: "${short(text)}". ${capitalize(ordinal(position))} in line.`;
     case "building":
       return `The swarm is building #${number} from ${viewer}.`;
     case "done":
@@ -127,6 +139,10 @@ function announce(prompt: Prompt, keyword: string, position: number | undefined)
 function ordinal(n: number): string {
   const suffix = n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
   return `${n}${suffix}`;
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function short(text: string): string {

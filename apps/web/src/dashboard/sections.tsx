@@ -10,6 +10,7 @@ import type {
   StreamerSettings,
 } from "@chatswarm/core";
 import { api } from "../api";
+import { AI_TOOLS, defaultAiTool, type AiTool } from "./ai-setup";
 import { useAction } from "../toast";
 import { Card, ConnectionRow, CopyField } from "./parts";
 import type { Dashboard } from "./use-dashboard";
@@ -159,11 +160,22 @@ export function DonationTools({ data, reload }: SectionProps) {
 export function Rules({ data, reload }: SectionProps) {
   const run = useAction();
   const [settings, setSettings] = useState<StreamerSettings>(data.streamer.settings);
+  const [blockedWords, setBlockedWords] = useState(data.streamer.settings.rules.blockedWords.join("\n"));
   const rules = settings.rules;
+  const aiSafety = data.features.aiSafety;
 
   const save = (event: FormEvent) => {
     event.preventDefault();
-    void run(async () => (await api("PUT", "/api/settings", settings), reload()), "Saved");
+    const words = [
+      ...new Set(
+        blockedWords
+          .split(/[\n,]/)
+          .map((word) => word.trim())
+          .filter((word) => word.length >= 2),
+      ),
+    ];
+    const saved = { ...settings, rules: { ...rules, blockedWords: words } };
+    void run(async () => (await api("PUT", "/api/settings", saved), reload()), "Saved");
   };
 
   return (
@@ -212,6 +224,14 @@ export function Rules({ data, reload }: SectionProps) {
           </span>
         </label>
         <label className="field">
+          Blocked words
+          <span className="hint" style={{ display: "block", margin: "4px 0 6px" }}>
+            One per line. Ideas containing one are skipped before mods see them. Add slurs, names you don't want on stream and
+            other words that are never harmless.
+          </span>
+          <textarea rows={4} value={blockedWords} onChange={(e) => setBlockedWords(e.target.value)} />
+        </label>
+        <label className="field">
           <input
             type="checkbox"
             checked={settings.chatBot}
@@ -222,10 +242,16 @@ export function Rules({ data, reload }: SectionProps) {
         <label className="field">
           <input
             type="checkbox"
-            checked={settings.autoApprove}
+            disabled={!aiSafety}
+            checked={settings.autoApprove && aiSafety}
             onChange={(e) => setSettings({ ...settings, autoApprove: e.target.checked })}
           />{" "}
-          Approve prompts automatically when the safety check finds nothing (not recommended)
+          Approve ideas automatically when the AI safety check finds nothing (not recommended)
+          {!aiSafety && (
+            <span className="hint" style={{ display: "block", margin: "4px 0 0" }}>
+              Not available: this server has no AI safety check, so every idea needs a moderator.
+            </span>
+          )}
         </label>
         <button className="primary" type="submit">
           Save rules
@@ -235,96 +261,9 @@ export function Rules({ data, reload }: SectionProps) {
   );
 }
 
-const START_MESSAGE =
-  "You are the ChatSwarm builder for this stream. Keep taking viewer ideas from chatswarm and build them, following its instructions, until I say stop.";
-
-/**
- * Settings for the swarm's own Claude Code session. Viewer ideas are untrusted,
- * so this session gets no web access, no files outside the project, no secrets
- * from .env, and no commands that publish or send things elsewhere. The
- * streamer's normal sessions do not load this file.
- */
-const CLAUDE_SETTINGS = JSON.stringify(
-  {
-    permissions: {
-      blockReadsOutsideWorkingDirectories: true,
-      blockWritesOutsideWorkingDirectories: true,
-      deny: [
-        "WebFetch",
-        "WebSearch",
-        "Read(./.env)",
-        "Read(./.env.*)",
-        "Read(**/.env)",
-        "Bash(curl *)",
-        "Bash(wget *)",
-        "Bash(ssh *)",
-        "Bash(scp *)",
-        "Bash(git push *)",
-        "Bash(git remote *)",
-        "Bash(npm publish *)",
-        "Bash(npm login *)",
-        "Bash(Invoke-WebRequest *)",
-        "Bash(Invoke-RestMethod *)",
-      ],
-    },
-  },
-  null,
-  2,
-);
-const CLAUDE_SETTINGS_PATH = ".claude/chatswarm.json";
-
-interface SetupStep {
-  text: string;
-  copy: string;
-  multiline?: boolean;
-}
-
-/** Setup differs per AI tool; each tab is the shortest path for that tool. */
-const AI_TOOLS: Record<"Claude Code" | "Codex" | "Claude app", (mcp: string) => SetupStep[]> = {
-  "Claude Code": (mcp: string) => [
-    {
-      text: "In your game's project folder, run this to add ChatSwarm:",
-      copy: `claude mcp add --transport http chatswarm ${mcpBase(mcp)} --header "Authorization: Bearer ${mcpKey(mcp)}"`,
-    },
-    {
-      text: `Save this as ${CLAUDE_SETTINGS_PATH} in that folder. It keeps the swarm inside your project: no web, no files elsewhere, no .env, no pushing.`,
-      copy: CLAUDE_SETTINGS,
-      multiline: true,
-    },
-    {
-      text: "Open a second terminal in that folder for the swarm and start it with those limits:",
-      copy: `claude -n chatswarm --settings ${CLAUDE_SETTINGS_PATH}`,
-    },
-    { text: "Then send:", copy: START_MESSAGE },
-  ],
-  Codex: (mcp: string) => [
-    { text: "Run:", copy: `codex mcp add chatswarm --url "${mcp}"` },
-    {
-      text: "Open a second terminal in your game's project folder and start the swarm inside Codex's sandbox (project files only, no network):",
-      copy: "codex --sandbox workspace-write",
-    },
-    { text: "Then send:", copy: START_MESSAGE },
-  ],
-  "Claude app": (mcp: string) => [
-    { text: "Go to Customize › Connectors › Add custom connector. Name it ChatSwarm and paste this URL:", copy: mcp },
-    {
-      text: "Open a new chat just for the swarm and give it access to your game's project folder only. Then send:",
-      copy: START_MESSAGE,
-    },
-  ],
-};
-type AiTool = keyof typeof AI_TOOLS;
-
-/** Claude Code sends the key as a header, so it stays out of URLs and logs. */
-function mcpBase(mcp: string): string {
-  return mcp.split("?")[0]!;
-}
-function mcpKey(mcp: string): string {
-  return new URL(mcp).searchParams.get("key") ?? "";
-}
-
 export function ConnectAI({ links }: { links: StreamerLinks }) {
-  const [tool, setTool] = useState<AiTool>("Claude Code");
+  const [tool, setTool] = useState<AiTool>(defaultAiTool());
+  const steps = AI_TOOLS[tool](links.mcp);
   return (
     <Card
       step={4}
@@ -338,10 +277,11 @@ export function ConnectAI({ links }: { links: StreamerLinks }) {
           </button>
         ))}
       </div>
-      {AI_TOOLS[tool](links.mcp).map(({ text, copy, multiline }, index) => (
+      {steps.map(({ text, copy, multiline }, index) => (
         <div key={index}>
           <p className="hint">
-            {index + 1}. {text}
+            {steps.length > 1 && `${index + 1}. `}
+            {text}
           </p>
           <CopyField value={copy} multiline={multiline ?? false} />
         </div>
@@ -385,6 +325,39 @@ export function Status() {
             {c.detail && <span className="muted"> · {c.detail}</span>}
           </span>
           <span className={`state ${c.state}`}>{STATE_TEXT[c.state]}</span>
+        </div>
+      ))}
+    </Card>
+  );
+}
+
+/** Viewers whose ideas are ignored. Their donations still count as normal donations. */
+export function BlockedViewers() {
+  const run = useAction();
+  const [viewers, setViewers] = useState<string[] | null>(null);
+  const load = () =>
+    api<{ viewers: string[] }>("GET", "/api/blocked").then(
+      (r) => setViewers(r.viewers),
+      () => {},
+    );
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  if (!viewers) return null;
+  return (
+    <Card
+      title="Blocked viewers"
+      hint="Their ideas are ignored without anyone seeing them; their donations still count. Mods block with the Block button in the queue or !swarmblock 12 in chat."
+    >
+      {viewers.length === 0 && <p className="muted">Nobody is blocked.</p>}
+      {viewers.map((viewer) => (
+        <div key={viewer} className="row">
+          <span className="grow">{viewer}</span>
+          <button onClick={() => run(async () => (await api("DELETE", `/api/blocked/${encodeURIComponent(viewer)}`), load()))}>
+            Unblock
+          </button>
         </div>
       ))}
     </Card>
@@ -535,6 +508,13 @@ export function TryIt({ links }: { links: StreamerLinks }) {
       <a className="button" href={links.dock} target="_blank" rel="noreferrer">
         Open your queue
       </a>
+      <p className="hint" style={{ marginTop: 16 }}>
+        Before your first stream with ChatSwarm, rehearse with your mods: 10 test ideas from made-up viewers arrive over 30
+        seconds, a few of them meant to be skipped or blocked.
+      </p>
+      <button onClick={() => run(() => api("POST", "/api/rehearsal"), "Rehearsal started. Watch your queue.")}>
+        Rehearse a busy chat
+      </button>
     </Card>
   );
 }

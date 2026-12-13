@@ -294,6 +294,7 @@ class Running implements Swarm {
   async disconnect(): Promise<void> {
     await this.bot?.stop().catch(() => {});
     await Promise.all(this.connections.connectors.map((connector) => connector.stop().catch(() => {})));
+    await this.queue.flush();
     this.connections = { connectors: [], chats: [], chatStatus: [] };
   }
 

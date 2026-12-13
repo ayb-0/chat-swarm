@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_RULES, type Donation, type SafetyVerdict } from "@chatswarm/core";
 import { memoryPromptStore } from "../src/prompt-store.js";
 import { PromptQueue } from "../src/queue.js";
@@ -49,7 +49,7 @@ describe("PromptQueue", () => {
   });
 
   it("auto-approves only prompts without warnings", async () => {
-    const clean = await createQueue({ level: "ok" }, true);
+    const clean = await createQueue({ level: "ok", reviewedByAi: true }, true);
     const flagged = await createQueue({ level: "warn" }, true);
     expect((await clean.receive(donation("!swarm a")))?.status).toBe("approved");
     expect((await flagged.receive(donation("!swarm b")))?.status).toBe("pending");
@@ -87,7 +87,7 @@ describe("PromptQueue", () => {
   });
 
   it("records progress reported by the AI", async () => {
-    const queue = await createQueue({ level: "ok" }, true);
+    const queue = await createQueue({ level: "ok", reviewedByAi: true }, true);
     await queue.receive(donation("!swarm lava"));
     const task = await queue.takeNext(10);
     queue.report(task!.prompt.id, "building");
@@ -96,7 +96,7 @@ describe("PromptQueue", () => {
   });
 
   it("hands undo requests to the AI before new prompts", async () => {
-    const queue = await createQueue({ level: "ok" }, true);
+    const queue = await createQueue({ level: "ok", reviewedByAi: true }, true);
     const built = await queue.receive(donation("!swarm lava"));
     await queue.takeNext(10);
     queue.report(built!.id, "done");
@@ -111,7 +111,7 @@ describe("PromptQueue", () => {
   });
 
   it("keeps a prompt in the game when the AI cannot undo it", async () => {
-    const queue = await createQueue({ level: "ok" }, true);
+    const queue = await createQueue({ level: "ok", reviewedByAi: true }, true);
     const built = await queue.receive(donation("!swarm lava"));
     await queue.takeNext(10);
     queue.report(built!.id, "done");
@@ -123,7 +123,7 @@ describe("PromptQueue", () => {
   });
 
   it("hands nothing to the AI while paused", async () => {
-    const queue = await createQueue({ level: "ok" }, true);
+    const queue = await createQueue({ level: "ok", reviewedByAi: true }, true);
     await queue.receive(donation("!swarm lava"));
     queue.setPaused(true);
     expect(await queue.takeNext(20)).toBeNull();
@@ -177,9 +177,65 @@ describe("PromptQueue persistence", () => {
   });
 
   it("leaves auto-approved prompts pending when the queue is full", async () => {
-    const queue = await createQueue({ level: "ok" }, true, memoryPromptStore(), 1);
+    const queue = await createQueue({ level: "ok", reviewedByAi: true }, true, memoryPromptStore(), 1);
     await queue.receive(donation("!swarm one"));
     const second = await queue.receive(donation("!swarm two"));
     expect(second!.status).toBe("pending");
+  });
+
+  it("never auto-approves ideas that only the built-in rules checked", async () => {
+    const queue = await createQueue({ level: "ok" }, true);
+    const prompt = await queue.receive(donation("!swarm one"));
+    expect(prompt!.status).toBe("pending");
+  });
+
+  it("skips ideas with a word the streamer blocked, before any AI check", async () => {
+    let checked = false;
+    const queue = await PromptQueue.open({
+      store: memoryPromptStore(),
+      safety: async () => ((checked = true), { level: "ok" }),
+      settings: () => ({ rules: { ...DEFAULT_RULES, blockedWords: ["badword"] }, autoApprove: false, queueLimit: 5 }),
+    });
+    const prompt = await queue.receive(donation("!swarm add a BADWORD sign"));
+    expect(prompt!.status).toBe("skipped");
+    expect(checked).toBe(false);
+  });
+
+  it("ignores blocked viewers, also after a restart", async () => {
+    const store = memoryPromptStore();
+    const queue = await createQueue({ level: "ok" }, false, store);
+    const pending = await queue.receive(donation("!swarm one", { viewer: "Troll" }));
+    await queue.blockViewer("troll", moderator);
+    expect(queue.get(pending!.id)?.status).toBe("skipped");
+
+    const restarted = await createQueue({ level: "ok" }, false, store);
+    expect(await restarted.receive(donation("!swarm two", { viewer: "TROLL" }))).toBeNull();
+    await restarted.unblockViewer("troll");
+    expect(await restarted.receive(donation("!swarm three", { viewer: "Troll" }))).not.toBeNull();
+  });
+
+  it("sends an idea again when the AI never confirmed it got it", async () => {
+    vi.useFakeTimers();
+    try {
+      const queue = await createQueue();
+      const prompt = await queue.receive(donation("!swarm one"));
+      queue.approve(prompt!.id, moderator);
+      expect((await queue.takeNext(10))?.prompt.status).toBe("delivered");
+
+      vi.advanceTimersByTime(4 * 60_000);
+      const again = await queue.takeNext(10);
+      expect(again?.prompt.id).toBe(prompt!.id);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("lets a moderator clear an idea stuck on building", async () => {
+    const queue = await createQueue();
+    const prompt = await queue.receive(donation("!swarm one"));
+    queue.approve(prompt!.id, moderator);
+    await queue.takeNext(10);
+    queue.report(prompt!.id, "building");
+    expect(queue.markFailed(prompt!.id, moderator)?.status).toBe("failed");
   });
 });

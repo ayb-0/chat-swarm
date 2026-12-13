@@ -54,7 +54,8 @@ function ChannelPage() {
         <h2>How it works</h2>
         <p className="hint" style={{ margin: 0 }}>
           Tip, cheer or send Kicks with <code>!swarm your idea</code> in the message. If the mods approve it, the streamer's AI
-          builds it live on stream. Not every idea gets built.
+          builds it live on stream. It's a donation, not a purchase: mods pick which ideas get built, and skipped ideas are not
+          refunded. <a href="/terms">Terms</a>
           {channel.paused && <b> The swarm is paused right now.</b>}
         </p>
       </section>

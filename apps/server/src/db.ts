@@ -103,6 +103,12 @@ const MIGRATIONS = [
     source text NOT NULL,
     PRIMARY KEY (streamer_id, platform, login)
   )`,
+  // Viewers whose !swarm ideas a streamer ignores. viewer is the lowercase display name.
+  `CREATE TABLE IF NOT EXISTS blocked_viewers (
+    streamer_id uuid NOT NULL REFERENCES streamers(id) ON DELETE CASCADE,
+    viewer text NOT NULL,
+    PRIMARY KEY (streamer_id, viewer)
+  )`,
 ];
 
 async function migrate(db: Database): Promise<void> {

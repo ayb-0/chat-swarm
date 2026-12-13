@@ -46,12 +46,15 @@ export interface SafetyVerdict {
   /** ok: nothing found. warn: show moderators a warning. block: skip automatically. */
   level: "ok" | "warn" | "block";
   reason?: string;
+  /** True when the AI check looked at it, not only the built-in rules. Auto-approve requires it. */
+  reviewedByAi?: boolean;
 }
 
 const ALLOWED_MOVES: Record<PromptStatus, readonly PromptStatus[]> = {
   pending: ["approved", "skipped"],
   approved: ["delivered", "skipped"],
-  delivered: ["building", "done", "failed"],
+  // Back to "approved" when the AI never confirmed it got the idea, e.g. the server restarted mid-delivery.
+  delivered: ["building", "done", "failed", "approved"],
   building: ["done", "failed"],
   done: ["undo_requested"],
   failed: [],

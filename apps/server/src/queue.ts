@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   canMove,
   extractPrompt,
+  findBlockedWord,
   type Actor,
   type Donation,
   type Prompt,
@@ -34,6 +35,12 @@ export interface QueueSettings {
 /** "queue_full" means the approval was refused because `queueLimit` ideas are already waiting. */
 export type ApproveResult = "approved" | "queue_full" | "unchanged";
 
+/**
+ * The AI reports "building" as soon as it gets an idea. If that never comes,
+ * the delivery was lost (a restart, a dropped connection) and the idea is sent again.
+ */
+const DELIVERY_TIMEOUT_MS = 3 * 60_000;
+
 /** Prompts kept in memory. Older finished ones stay in the store only. */
 const MEMORY_LIMIT = 300;
 
@@ -63,27 +70,33 @@ export class PromptQueue {
   private constructor(
     private readonly options: QueueOptions,
     private nextNumber: number,
+    private readonly blocked: Set<string>,
   ) {
     this.changes.setMaxListeners(0);
   }
 
   static async open(options: QueueOptions): Promise<PromptQueue> {
-    const queue = new PromptQueue(options, (await options.store.lastNumber()) + 1);
+    const blocked = new Set(await options.store.blockedViewers());
+    const queue = new PromptQueue(options, (await options.store.lastNumber()) + 1, blocked);
     for (const prompt of await options.store.loadRecent(MEMORY_LIMIT)) queue.prompts.set(prompt.id, prompt);
     return queue;
   }
 
   /**
    * Turns a donation into a prompt if it has the keyword and meets the minimum.
-   * Returns null for normal donations and for donations already seen.
+   * Returns null for normal donations, donations already seen, and donations
+   * from blocked viewers (they stay normal donations; nobody sees the idea).
    */
   async receive(donation: Donation): Promise<Prompt | null> {
     const settings = this.options.settings();
     const text = extractPrompt(donation, settings.rules);
     if (!text) return null;
     if (!(await this.options.store.markSeen(`${donation.source}:${donation.id}`))) return null;
+    if (this.blocked.has(donation.viewer.toLowerCase())) return null;
 
-    const safety = await this.options.safety(text);
+    const safety: SafetyVerdict = findBlockedWord(text, settings.rules.blockedWords)
+      ? { level: "block", reason: "Contains a word the streamer blocked" }
+      : await this.options.safety(text);
     const prompt: Prompt = {
       id: randomUUID(),
       number: this.nextNumber++,
@@ -99,7 +112,8 @@ export class PromptQueue {
 
     if (safety.level === "block") {
       this.move(prompt, "skipped", { kind: "system" }, safety.reason);
-    } else if (safety.level === "ok" && settings.autoApprove) {
+    } else if (safety.level === "ok" && safety.reviewedByAi && settings.autoApprove) {
+      // Built-in rules alone do not catch slurs or NSFW ideas, so only an AI-reviewed idea goes on stream unseen.
       // When the queue is full it simply stays pending for a moderator.
       this.approve(prompt.id, { kind: "system" });
     }
@@ -127,6 +141,35 @@ export class PromptQueue {
 
   skip(id: string, by: Actor, note?: string): Prompt | undefined {
     return this.moveById(id, "skipped", by, note);
+  }
+
+  /**
+   * Ignores every future idea from this viewer and skips their ideas that are
+   * still waiting for moderators.
+   */
+  async blockViewer(viewer: string, by: Actor): Promise<void> {
+    const name = viewer.toLowerCase();
+    this.blocked.add(name);
+    for (const prompt of this.withStatus("pending")) {
+      if (prompt.donation.viewer.toLowerCase() === name) this.move(prompt, "skipped", by, "Viewer blocked");
+    }
+    await this.options.store.setBlocked(name, true);
+  }
+
+  async unblockViewer(viewer: string): Promise<void> {
+    this.blocked.delete(viewer.toLowerCase());
+    await this.options.store.setBlocked(viewer.toLowerCase(), false);
+  }
+
+  blockedViewers(): string[] {
+    return [...this.blocked].sort();
+  }
+
+  /** For a moderator when the AI crashed or gave up without reporting: clears the "building" state. */
+  markFailed(id: string, by: Actor): Prompt | undefined {
+    const prompt = this.prompts.get(id);
+    if (!prompt || (prompt.status !== "building" && prompt.status !== "delivered")) return undefined;
+    return this.move(prompt, "failed", by, "Marked as failed by a moderator");
   }
 
   /** Asks the AI to take a finished prompt back out of the game. */
@@ -203,6 +246,11 @@ export class PromptQueue {
     return [...this.prompts.values()].reverse();
   }
 
+  /** Waits until every change so far is saved. For a clean shutdown. */
+  async flush(): Promise<void> {
+    await Promise.all(this.saving.values());
+  }
+
   /** Calls `listener` on every change. Returns an unsubscribe function. */
   onChange(listener: (change: QueueChange) => void): () => void {
     this.changes.on("change", listener);
@@ -210,6 +258,12 @@ export class PromptQueue {
   }
 
   private claimTask(): AgentTask | null {
+    for (const lost of this.withStatus("delivered")) {
+      if (Date.now() - lost.history.at(-1)!.at.getTime() > DELIVERY_TIMEOUT_MS) {
+        this.move(lost, "approved", { kind: "system" }, "The AI never confirmed it; sending it again");
+      }
+    }
+
     const undo = this.oldestWithStatus("undo_requested");
     if (undo) return { kind: "undo", prompt: this.move(undo, "undoing", { kind: "system" }) };
 

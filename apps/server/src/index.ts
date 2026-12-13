@@ -66,6 +66,7 @@ const app = await createApp({
   sessionSecret: config.sessionSecret,
   adminKey: config.adminKey,
   devMode: config.devMode,
+  aiSafety: Boolean(config.anthropicApiKey),
   contactEmail: config.contactEmail,
   log,
 });
@@ -82,10 +83,16 @@ for (const [platform, name] of Object.entries(await botNames(bots))) {
   }
 }
 
+/**
+ * Render sends SIGTERM on every deploy and waits 30 seconds. Every queue change
+ * is saved first; open AI long-polls get a few seconds, then the process exits
+ * and the AI reconnects to the new server by itself.
+ */
+const SHUTDOWN_GRACE_MS = 5000;
 const shutdown = async () => {
   bots.twitch?.stop();
   await swarms.stopAll();
-  await app.close();
+  await Promise.race([app.close(), new Promise((resolve) => setTimeout(resolve, SHUTDOWN_GRACE_MS))]);
   await db.close();
   process.exit(0);
 };

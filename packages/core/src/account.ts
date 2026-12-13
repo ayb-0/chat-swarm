@@ -54,6 +54,8 @@ export interface ServerFeatures {
   streamelementsOAuth: boolean;
   /** Names of the ChatSwarm bot accounts per platform, if the server owner connected them. */
   bots: Record<Platform, string | null>;
+  /** The server checks ideas with AI. Without it, auto-approve is off and only the built-in rules run. */
+  aiSafety: boolean;
   devMode: boolean;
 }
 

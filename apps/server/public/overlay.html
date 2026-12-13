@@ -210,7 +210,8 @@
         if (lastStatus.get(prompt.id) === prompt.status) return;
         lastStatus.set(prompt.id, prompt.status);
 
-        if (prompt.status === "approved") {
+        // A lost delivery sends an idea back to "approved"; its alert already played.
+        if (prompt.status === "approved" && !prompt.history.some((change) => change.status === "delivered")) {
           alerts.push(prompt);
           showNextAlert();
         }

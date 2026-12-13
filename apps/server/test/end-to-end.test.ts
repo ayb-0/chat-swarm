@@ -52,6 +52,7 @@ beforeAll(async () => {
     sessionSecret: "test-session-secret-123",
     adminKey: "test-admin-key-1234567",
     devMode: true,
+    aiSafety: false,
     log,
   });
   await app.listen({ port: 0, host: "127.0.0.1" });

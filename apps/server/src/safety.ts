@@ -16,7 +16,8 @@ export function createSafetyCheck(options: { anthropicApiKey?: string | undefine
     if (local.level === "block" || !options.anthropicApiKey) return local;
 
     const remote = await checkWithClaude(text, options.anthropicApiKey);
-    return stricter(local, remote);
+    const verdict = stricter(local, remote);
+    return remote.reviewedByAi ? { ...verdict, reviewedByAi: true } : verdict;
   };
 }
 
@@ -73,7 +74,7 @@ async function checkWithClaude(text: string, apiKey: string): Promise<SafetyVerd
 
     const body = (await response.json()) as { content: { type: string; text?: string }[] };
     const reply = body.content.find((part) => part.type === "text")?.text ?? "";
-    return parseVerdict(reply);
+    return { ...parseVerdict(reply), reviewedByAi: true };
   } catch {
     return { level: "warn", reason: "AI safety check unavailable" };
   }

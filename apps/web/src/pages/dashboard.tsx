@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { api } from "../api";
 import {
+  BlockedViewers,
   Channels,
   ConnectAI,
   DonationTools,
@@ -48,6 +49,7 @@ function DashboardPage() {
           <TryIt links={data.links} />
           <PublicPage data={data} />
           <Moderators data={data} />
+          <BlockedViewers />
           <Stats />
         </>
       )}

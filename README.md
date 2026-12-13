@@ -34,8 +34,10 @@ One bot account talks in every streamer's Twitch chat. As the server owner, conn
 Moderators and the broadcaster can use, in chat:
 
 ```
-!approve 12   !skip 12   !undo 12   !pause   !resume
+!approve 12   !skip 12   !undo 12   !swarmblock 12   !pause   !resume
 ```
+
+The bot never repeats an idea before a moderator approved it, so trolls can't make it say anything. `!swarmblock 12` ignores every future idea from the viewer of #12. Streamers can also list blocked words in Rules; ideas containing one never reach moderators. Auto-approve only works when the server has an `ANTHROPIC_API_KEY` for the AI safety check.
 
 Viewers who type `!swarm` get a short explanation with a link to the streamer's public page (`/twitch/<login>`), at most once a minute.
 

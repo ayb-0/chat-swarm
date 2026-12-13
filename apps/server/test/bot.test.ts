@@ -48,11 +48,23 @@ async function setup() {
 }
 
 describe("ChatBot", () => {
-  it("announces new prompts with the moderator commands", async () => {
+  it("announces new ideas without repeating them until a moderator approves", async () => {
     const { queue, chat } = await setup();
     await queue.receive(donation("!swarm make the floor lava"));
-    expect(chat.said.at(-1)).toContain('#1 from @ThomasX72: "make the floor lava"');
+    expect(chat.said.at(-1)).toContain("#1 from @ThomasX72");
     expect(chat.said.at(-1)).toContain("!approve 1");
+    expect(chat.said.join(" ")).not.toContain("lava");
+    chat.type({ user: "mod", isModerator: true, text: "!approve 1" });
+    expect(chat.said.at(-1)).toContain('"make the floor lava"');
+  });
+
+  it("lets moderators block a viewer from chat", async () => {
+    const { queue, chat } = await setup();
+    await queue.receive(donation("!swarm something rude"));
+    chat.type({ user: "mod", isModerator: true, text: "!swarmblock 1" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(queue.findByNumber(1)?.status).toBe("skipped");
+    expect(await queue.receive(donation("!swarm again"))).toBeNull();
   });
 
   it("lets moderators approve from chat", async () => {
@@ -75,9 +87,9 @@ describe("ChatBot", () => {
     const { queue, chat } = await setup();
     for (let i = 1; i <= 6; i++) await queue.receive(donation(`!swarm idea ${i}`));
     chat.type({ user: "mod", isModerator: true, text: "!approve 1" });
-    expect(chat.said.at(-1)).toBe("#1 approved, the swarm builds it next.");
+    expect(chat.said.at(-1)).toBe('#1 approved: "idea 1". The swarm builds it next.');
     chat.type({ user: "mod", isModerator: true, text: "!approve 2" });
-    expect(chat.said.at(-1)).toBe("#2 approved, 2nd in line.");
+    expect(chat.said.at(-1)).toBe('#2 approved: "idea 2". 2nd in line.');
     for (const n of [3, 4, 5]) chat.type({ user: "mod", isModerator: true, text: `!approve ${n}` });
     chat.type({ user: "mod", isModerator: true, text: "!approve 6" });
     expect(chat.said.at(-1)).toBe("The queue is full: 5 ideas are waiting for the AI. Approve #6 once one is built.");

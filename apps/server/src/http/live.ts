@@ -65,9 +65,16 @@ export function registerLive(app: FastifyInstance, { accounts, moderators, swarm
         return reply.code(409).send({ error: `The queue is full: ${queue.waiting()} ideas are waiting for the AI.` });
       return queue.get(id) ?? reply.code(404).send({ error: "Unknown prompt" });
     }
+    if (request.params.action === "block") {
+      const prompt = queue.get(id);
+      if (!prompt) return reply.code(404).send({ error: "Unknown prompt" });
+      await queue.blockViewer(prompt.donation.viewer, actor);
+      return queue.get(id);
+    }
     const actions = {
       skip: () => queue.skip(id, actor),
       undo: () => queue.undo(id, actor),
+      fail: () => queue.markFailed(id, actor),
     };
     const action = actions[request.params.action as keyof typeof actions];
     const prompt = action?.();

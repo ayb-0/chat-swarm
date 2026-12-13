@@ -12,12 +12,17 @@ const key = new URLSearchParams(location.search).get("key");
 const SETTLED: PromptStatus[] = ["done", "failed", "skipped", "undone"];
 
 /** Buttons each status gets. */
-const ACTIONS: Partial<Record<PromptStatus, { action: "approve" | "skip" | "undo"; label: string; className?: string }[]>> = {
+const ACTIONS: Partial<
+  Record<PromptStatus, { action: "approve" | "skip" | "undo" | "block" | "fail"; label: string; className?: string }[]>
+> = {
   pending: [
     { action: "approve", label: "Approve", className: "good" },
     { action: "skip", label: "Skip" },
+    { action: "block", label: "Skip & block viewer", className: "danger" },
   ],
   approved: [{ action: "skip", label: "Skip" }],
+  delivered: [{ action: "fail", label: "Mark as failed" }],
+  building: [{ action: "fail", label: "Mark as failed" }],
   done: [{ action: "undo", label: "Undo" }],
 };
 
@@ -62,7 +67,14 @@ function Queue({ access, title, askName }: { access: string; title: string; askN
       </p>
       {prompts.length === 0 && connected && <p className="muted">No prompts yet.</p>}
       {prompts.map((prompt) => (
-        <PromptCard key={prompt.id} prompt={prompt} onAction={(action) => post(`/api/queue/${prompt.id}/${action}`)} />
+        <PromptCard
+          key={prompt.id}
+          prompt={prompt}
+          onAction={(action) =>
+            (action !== "block" || confirm(`Ignore every idea from ${prompt.donation.viewer} from now on?`)) &&
+            post(`/api/queue/${prompt.id}/${action}`)
+          }
+        />
       ))}
     </main>
   );
