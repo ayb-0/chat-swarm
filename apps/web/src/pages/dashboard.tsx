@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { api } from "../api";
-import { Channels, ConnectAI, DonationTools, Obs, Rules, Stats, TryIt } from "../dashboard/sections";
+import { Channels, ConnectAI, DonationTools, ModeratorOnly, Moderators, Obs, Rules, Stats, TryIt } from "../dashboard/sections";
 import { useDashboard } from "../dashboard/use-dashboard";
 import { ThemeToggle } from "../theme";
 import { ToastProvider } from "../toast";
@@ -23,13 +23,20 @@ function DashboardPage() {
         <ThemeToggle />
         <button onClick={logout}>Log out</button>
       </header>
-      <Channels data={data} reload={reload} />
-      <DonationTools data={data} reload={reload} />
-      <Rules data={data} reload={reload} />
-      <ConnectAI links={data.links} />
-      <Obs links={data.links} onReset={setLinks} />
-      <TryIt links={data.links} />
-      <Stats />
+      {!data.streamer.streaming ? (
+        <ModeratorOnly reload={reload} />
+      ) : (
+        <>
+          <Channels data={data} reload={reload} />
+          <DonationTools data={data} reload={reload} />
+          <Rules data={data} reload={reload} />
+          <ConnectAI links={data.links} />
+          <Obs links={data.links} onReset={setLinks} />
+          <TryIt links={data.links} />
+          <Moderators data={data} />
+          <Stats />
+        </>
+      )}
       <p className="muted">
         <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a>
       </p>

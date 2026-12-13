@@ -4,48 +4,70 @@ import type { Actor } from "@chatswarm/core";
 import type { KeyKind } from "../accounts.js";
 import type { Swarm } from "../swarms.js";
 import type { AppDependencies } from "./app.js";
+import { sessionStreamerId } from "./session.js";
+
+/** Whose queue a request may use, and who is acting. */
+interface Access {
+  swarm: Swarm;
+  /** Logged-in moderators act under their own name; key holders type one in. */
+  name: string | undefined;
+}
 
 /**
  * The API used during a stream by the queue page (also the OBS dock) and the
- * OBS overlay. Opened with a per-streamer key instead of a login.
+ * OBS overlay. Two ways in:
  *
- *   moderator key  page, live updates, approve/skip/undo/pause/panic
- *   overlay key    overlay and live updates only
+ *   ?channel=<id> + login   moderators and the streamer, checked against the
+ *                           channel's moderators; page, live updates, actions
+ *   ?key=<moderator key>    the streamer's own OBS dock; same as above
+ *   ?key=<overlay key>      overlay and live updates only
  */
-export function registerLive(app: FastifyInstance, { accounts, swarms }: AppDependencies): void {
-  const swarmFor = async (request: FastifyRequest, allowed: KeyKind[]): Promise<Swarm | undefined> => {
-    const key = (request.query as { key?: string }).key;
-    const found = key ? await accounts.findByKey(key) : undefined;
-    return found && allowed.includes(found.kind) ? swarms.get(found.streamerId) : undefined;
+export function registerLive(app: FastifyInstance, { accounts, moderators, swarms }: AppDependencies): void {
+  const accessFor = async (request: FastifyRequest, allowed: KeyKind[]): Promise<Access | undefined> => {
+    const { key, channel } = request.query as { key?: string; channel?: string };
+    if (key) {
+      const found = await accounts.findByKey(key);
+      return found && allowed.includes(found.kind) ? { swarm: await swarms.get(found.streamerId), name: undefined } : undefined;
+    }
+
+    const accountId = sessionStreamerId(request);
+    if (!channel || !accountId || !allowed.includes("moderator")) return undefined;
+    if (!(await moderators.canModerate(accountId, channel))) return undefined;
+    const account = await accounts.get(accountId);
+    return account && { swarm: await swarms.get(channel), name: account.displayName };
   };
 
   app.get("/live", { websocket: true }, async (socket, request) => {
-    const swarm = await swarmFor(request, ["moderator", "overlay"]);
-    if (!swarm) return socket.close(4401, "Missing or wrong key");
+    const access = await accessFor(request, ["moderator", "overlay"]);
+    if (!access) return socket.close(4401, "No access to this queue");
 
-    const { queue } = swarm;
+    const { queue } = access.swarm;
     socket.send(JSON.stringify({ type: "snapshot", prompts: queue.list(), paused: queue.isPaused() }));
     const unsubscribe = queue.onChange((change) => socket.send(JSON.stringify(change)));
     socket.on("close", unsubscribe);
   });
 
   const body = z.object({ moderator: z.string().min(1).max(50).default("moderator") });
-  const actor = (request: FastifyRequest): Actor => ({ kind: "moderator", name: body.parse(request.body ?? {}).moderator });
+  const actorFor = (request: FastifyRequest, access: Access): Actor => ({
+    kind: "moderator",
+    name: access.name ?? body.parse(request.body ?? {}).moderator,
+  });
 
   app.post<{ Params: { id: string; action: string } }>("/api/queue/:id/:action", async (request, reply) => {
-    const swarm = await swarmFor(request, ["moderator"]);
-    if (!swarm) return reply.code(401).send({ error: "Missing or wrong key" });
-    const { queue } = swarm;
+    const access = await accessFor(request, ["moderator"]);
+    if (!access) return reply.code(403).send({ error: "You can't moderate this queue" });
+    const { queue } = access.swarm;
+    const actor = actorFor(request, access);
     const id = request.params.id;
     if (request.params.action === "approve") {
-      const result = queue.approve(id, actor(request));
+      const result = queue.approve(id, actor);
       if (result === "queue_full")
         return reply.code(409).send({ error: `The queue is full: ${queue.waiting()} ideas are waiting for the AI.` });
       return queue.get(id) ?? reply.code(404).send({ error: "Unknown prompt" });
     }
     const actions = {
-      skip: () => queue.skip(id, actor(request)),
-      undo: () => queue.undo(id, actor(request)),
+      skip: () => queue.skip(id, actor),
+      undo: () => queue.undo(id, actor),
     };
     const action = actions[request.params.action as keyof typeof actions];
     const prompt = action?.();
@@ -53,9 +75,10 @@ export function registerLive(app: FastifyInstance, { accounts, swarms }: AppDepe
   });
 
   app.post<{ Params: { action: string } }>("/api/queue/:action", async (request, reply) => {
-    const swarm = await swarmFor(request, ["moderator"]);
-    if (!swarm) return reply.code(401).send({ error: "Missing or wrong key" });
-    const { queue } = swarm;
+    const access = await accessFor(request, ["moderator"]);
+    if (!access) return reply.code(403).send({ error: "You can't moderate this queue" });
+    const { queue } = access.swarm;
+    const actor = actorFor(request, access);
     switch (request.params.action) {
       case "pause":
         queue.setPaused(true);
@@ -64,7 +87,7 @@ export function registerLive(app: FastifyInstance, { accounts, swarms }: AppDepe
         queue.setPaused(false);
         break;
       case "panic":
-        queue.panic(actor(request));
+        queue.panic(actor);
         break;
       default:
         return reply.code(404).send({ error: "Unknown action" });

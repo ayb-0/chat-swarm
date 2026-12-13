@@ -1,6 +1,6 @@
 import { RefreshingAuthProvider } from "@twurple/auth";
 import type { FastifyBaseLogger } from "fastify";
-import type { Streamer } from "@chatswarm/core";
+import type { Platform, Streamer } from "@chatswarm/core";
 import type { Accounts } from "./accounts.js";
 import { ChatBot } from "./chat/bot.js";
 import type { ChatChannel } from "./chat/channel.js";
@@ -10,8 +10,10 @@ import { kickConnector, type KickWebhooks } from "./connectors/kick.js";
 import { streamElementsConnector } from "./connectors/streamelements.js";
 import { streamlabsConnector } from "./connectors/streamlabs.js";
 import { twitchConnector } from "./connectors/twitch.js";
+import { twitchModeratorSync } from "./connectors/twitch-moderators.js";
 import { YouTubeLive } from "./connectors/youtube.js";
 import type { Database } from "./db.js";
+import type { Moderators } from "./moderators.js";
 import type { ClientCredentials } from "./oauth.js";
 import { postgresPromptStore } from "./prompt-store.js";
 import { PromptQueue, type SafetyCheck } from "./queue.js";
@@ -25,6 +27,7 @@ export interface Swarm {
 export interface SwarmDependencies {
   db: Database;
   accounts: Accounts;
+  moderators: Moderators;
   safety: SafetyCheck;
   kickWebhooks: KickWebhooks;
   twitchClient: ClientCredentials | undefined;
@@ -93,26 +96,40 @@ export class Swarms {
   }
 
   private async buildConnections(streamer: Streamer): Promise<Connections> {
-    const { accounts, kickWebhooks, twitchClient, bots } = this.deps;
-    const chatBot = streamer.settings.chatBot;
+    const { accounts, moderators, kickWebhooks, twitchClient, bots, log } = this.deps;
     const connectors: Connector[] = [];
     const chats: ChatChannel[] = [];
+    // Moderator-only accounts have nothing to listen to.
+    if (!streamer.streaming) return { connectors, chats };
+
+    const chatBot = streamer.settings.chatBot;
+    const addChat = (channel: ChatChannel, platform: Platform, broadcasterId: string) =>
+      chats.push(this.learnModerators(channel, streamer.id, platform, broadcasterId));
 
     for (const account of streamer.platforms) {
       const token = () => accounts.accessToken(account.platform, account.platformUserId);
       if (account.platform === "twitch" && twitchClient) {
-        connectors.push(twitchConnector(await this.twitchAuth(account.platformUserId, twitchClient), account.platformUserId));
-        if (chatBot && bots.twitch) chats.push(bots.twitch.channel(account.login));
+        const auth = await this.twitchAuth(account.platformUserId, twitchClient);
+        connectors.push(twitchConnector(auth, account.platformUserId));
+        connectors.push(
+          twitchModeratorSync(
+            auth,
+            account.platformUserId,
+            (users) => moderators.syncFromPlatform(streamer.id, "twitch", users),
+            log.child({ streamerId: streamer.id }),
+          ),
+        );
+        if (chatBot && bots.twitch) addChat(bots.twitch.channel(account.login), "twitch", account.platformUserId);
       }
       if (account.platform === "youtube") {
         const live = new YouTubeLive(token);
         connectors.push(live);
-        if (chatBot && bots.youtube) chats.push(bots.youtube.channel(live));
+        if (chatBot && bots.youtube) addChat(bots.youtube.channel(live), "youtube", account.platformUserId);
       }
       if (account.platform === "kick") {
         const broadcasterId = Number(account.platformUserId);
         connectors.push(kickConnector(kickWebhooks, broadcasterId, token));
-        if (chatBot && bots.kick) chats.push(bots.kick.channel(broadcasterId));
+        if (chatBot && bots.kick) addChat(bots.kick.channel(broadcasterId), "kick", account.platformUserId);
       }
     }
 
@@ -138,7 +155,24 @@ export class Swarms {
     return { connectors, chats };
   }
 
-  /** For reading cheers. Twurple refreshes the token itself; this saves each refreshed one. */
+  /** Passes chat through unchanged, noting who has a moderator badge on the way. The streamer is not their own mod. */
+  private learnModerators(channel: ChatChannel, streamerId: string, platform: Platform, broadcasterId: string): ChatChannel {
+    const { moderators, log } = this.deps;
+    return {
+      ...channel,
+      connect: (onMessage) =>
+        channel.connect((message) => {
+          if (message.sender.id !== broadcasterId) {
+            moderators
+              .seenInChat(streamerId, platform, message.sender, message.isModerator)
+              .catch((error: unknown) => log.warn({ error, streamerId }, "Could not update moderators"));
+          }
+          onMessage(message);
+        }),
+    };
+  }
+
+  /** For reading cheers and moderators. Twurple refreshes the token itself; this saves each refreshed one. */
   private async twitchAuth(userId: string, client: ClientCredentials): Promise<RefreshingAuthProvider> {
     const { accounts } = this.deps;
     const tokens = await accounts.tokens("twitch", userId);

@@ -3,7 +3,7 @@ import type { Connector } from "./connector.js";
 
 const API = "https://www.googleapis.com/youtube/v3";
 
-type ChatHandler = (message: ChatMessage & { authorChannelId: string }) => void;
+type ChatHandler = (message: ChatMessage) => void;
 
 /**
  * One streamer's YouTube live chat, read by polling their active broadcast.
@@ -68,7 +68,7 @@ export class YouTubeLive implements Connector {
             if (snippet.type === "textMessageEvent" && snippet.displayMessage) {
               this.chatHandler?.({
                 user: author.displayName,
-                authorChannelId: author.channelId,
+                sender: { id: author.channelId, login: author.displayName },
                 isModerator: author.isChatModerator || author.isChatOwner,
                 text: snippet.displayMessage,
               });

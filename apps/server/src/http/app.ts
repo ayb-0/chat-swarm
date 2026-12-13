@@ -14,10 +14,12 @@ import { registerDashboard } from "./dashboard.js";
 import { registerLive } from "./live.js";
 import { registerPages } from "./pages.js";
 import { registerWebhooks } from "./webhooks.js";
+import type { Moderators } from "../moderators.js";
 
 export interface AppDependencies {
   db: Database;
   accounts: Accounts;
+  moderators: Moderators;
   swarms: Swarms;
   oauth: Partial<Record<OAuthName, OAuthProvider>>;
   kickWebhooks: KickWebhooks;

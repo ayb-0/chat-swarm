@@ -8,7 +8,7 @@ import type { Connector } from "./connector.js";
 const API = "https://api.kick.com/public/v1";
 
 type DonationHandler = (donation: Donation) => void;
-type ChatHandler = (message: ChatMessage & { senderId: number }) => void;
+type ChatHandler = (message: ChatMessage) => void;
 
 /**
  * Kick pushes all events for the ChatSwarm app to one webhook URL. This class
@@ -64,7 +64,12 @@ export class KickWebhooks {
           "Kick chat command",
         );
       }
-      handler?.({ user: event.sender.username, senderId: event.sender.user_id, isModerator, text: event.content });
+      handler?.({
+        user: event.sender.username,
+        sender: { id: String(event.sender.user_id), login: event.sender.username },
+        isModerator,
+        text: event.content,
+      });
     }
     if (type === "kicks.gifted") {
       const event = JSON.parse(rawBody) as KicksGifted;

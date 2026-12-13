@@ -92,6 +92,17 @@ const MIGRATIONS = [
   )`,
   // Subscriptions were removed; clean up local databases from before that.
   `ALTER TABLE streamers DROP COLUMN IF EXISTS plan, DROP COLUMN IF EXISTS stripe_customer_id`,
+  // Accounts created by a moderator logging in do not run a swarm until they start streaming with ChatSwarm.
+  `ALTER TABLE streamers ADD COLUMN IF NOT EXISTS streaming boolean NOT NULL DEFAULT true`,
+  // Who may moderate whose queue. login is lowercase; platform_user_id is unknown for mods added by hand.
+  `CREATE TABLE IF NOT EXISTS moderators (
+    streamer_id uuid NOT NULL REFERENCES streamers(id) ON DELETE CASCADE,
+    platform text NOT NULL,
+    login text NOT NULL,
+    platform_user_id text,
+    source text NOT NULL,
+    PRIMARY KEY (streamer_id, platform, login)
+  )`,
 ];
 
 async function migrate(db: Database): Promise<void> {

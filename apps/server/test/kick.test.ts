@@ -93,7 +93,7 @@ describe("Kick chat webhook", () => {
       chat,
     );
     expect(status).toBe(200);
-    expect(messages).toEqual([{ user: "modguy", senderId: 7, isModerator: true, text: "!approve 3" }]);
+    expect(messages).toEqual([{ user: "modguy", sender: { id: "7", login: "modguy" }, isModerator: true, text: "!approve 3" }]);
   });
 
   it("treats the streamer as a moderator in their own chat", async () => {

@@ -31,6 +31,7 @@ export function registerPages(app: FastifyInstance, contactEmail: string | undef
     app.get("/", async (_request, reply) => reply.code(503).send(notBuilt));
     app.get("/dashboard", async (_request, reply) => reply.code(503).send(notBuilt));
     app.get("/moderate", async (_request, reply) => reply.code(503).send(notBuilt));
+    app.get("/mod", async (_request, reply) => reply.code(503).send(notBuilt));
     return;
   }
 
@@ -43,6 +44,8 @@ export function registerPages(app: FastifyInstance, contactEmail: string | undef
     sessionStreamerId(request) ? reply.sendFile("dashboard.html", WEB_BUILD) : reply.redirect("/"),
   );
   app.get("/moderate", async (_request, reply) => reply.sendFile("moderate.html", WEB_BUILD));
+  // Same page; without a key it asks moderators to log in and lists the channels they moderate.
+  app.get("/mod", async (_request, reply) => reply.sendFile("moderate.html", WEB_BUILD));
 }
 
 function escapeHtml(text: string): string {

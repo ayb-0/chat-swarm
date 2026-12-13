@@ -22,7 +22,8 @@ export function registerAuth(app: FastifyInstance, deps: AppDependencies): void 
   const secure = publicUrl.startsWith("https://");
   const redirectUri = (name: OAuthName) => `${publicUrl}/auth/${name}/callback`;
 
-  app.get<{ Params: { name: OAuthName }; Querystring: { key?: string } }>("/auth/:name", async (request, reply) => {
+  /** `?as=mod` is a moderator logging in: they land on /mod, and a new account does not start a swarm. */
+  app.get<{ Params: { name: OAuthName }; Querystring: { key?: string; as?: string } }>("/auth/:name", async (request, reply) => {
     const provider = oauth[request.params.name];
     if (!provider) return reply.code(404).send("This login is not set up on this server.");
     // Bot accounts speak for ChatSwarm in every channel, so only the server owner may connect them.
@@ -33,7 +34,8 @@ export function registerAuth(app: FastifyInstance, deps: AppDependencies): void 
     }
 
     const { url, state, verifier } = provider.start(redirectUri(provider.name));
-    reply.setCookie(FLOW_COOKIE, JSON.stringify({ name: provider.name, state, verifier }), {
+    const flow: Flow = { name: provider.name, state, verifier, asModerator: request.query.as === "mod" };
+    reply.setCookie(FLOW_COOKIE, JSON.stringify(flow), {
       path: "/auth",
       httpOnly: true,
       sameSite: "lax",
@@ -77,10 +79,11 @@ export function registerAuth(app: FastifyInstance, deps: AppDependencies): void 
 
         default: {
           const profile = await provider.profile(tokens);
-          const streamerId = await accounts.login(provider.name as Platform, profile, tokens, current);
+          const { asModerator } = flow;
+          const streamerId = await accounts.login(provider.name as Platform, profile, tokens, current, { asModerator });
           startSession(reply, streamerId, secure);
           await swarms.reload(streamerId);
-          return reply.redirect("/dashboard");
+          return reply.redirect(asModerator ? "/mod" : "/dashboard");
         }
       }
     },
@@ -111,6 +114,7 @@ interface Flow {
   name: OAuthName;
   state: string;
   verifier: string;
+  asModerator: boolean;
 }
 
 function readFlow(

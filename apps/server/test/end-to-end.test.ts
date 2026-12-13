@@ -11,9 +11,12 @@ import { createApp, createLogger } from "../src/http/app.js";
 import { Secrets } from "../src/secrets.js";
 import { Swarms } from "../src/swarms.js";
 import { oauthProvider } from "../src/oauth.js";
+import { Moderators } from "../src/moderators.js";
 
 let db: Database;
 let app: FastifyInstance;
+let accounts: Accounts;
+let moderators: Moderators;
 let baseUrl: string;
 let cookie = "";
 
@@ -21,11 +24,13 @@ beforeAll(async () => {
   process.env.LOG_LEVEL = "silent";
   db = await openDatabase(undefined);
   const log = createLogger();
-  const accounts = new Accounts(db, new Secrets("test-encryption-key"), {});
+  accounts = new Accounts(db, new Secrets("test-encryption-key"), {});
   const kickWebhooks = new KickWebhooks();
+  moderators = new Moderators(db);
   const swarms = new Swarms({
     db,
     accounts,
+    moderators,
     safety: async () => ({ level: "ok" }),
     kickWebhooks,
     twitchClient: undefined,
@@ -35,6 +40,7 @@ beforeAll(async () => {
   app = await createApp({
     db,
     accounts,
+    moderators,
     swarms,
     // Only a bot login, to check it is locked behind the admin key. Starting a login makes no network calls.
     oauth: { kick_bot: oauthProvider("kick_bot", { clientId: "id", clientSecret: "secret" }) },
@@ -156,7 +162,7 @@ describe("ChatSwarm end to end", () => {
   it("does not let the overlay key moderate or the moderator key act as the AI", async () => {
     const { data: me } = await call<Me>("GET", "/api/me");
     const overlayKey = keyOf(me.links.overlay);
-    expect((await call("POST", `/api/queue/pause?key=${overlayKey}`, {}, false)).status).toBe(401);
+    expect((await call("POST", `/api/queue/pause?key=${overlayKey}`, {}, false)).status).toBe(403);
 
     const response = await fetch(`${baseUrl}/mcp?key=${keyOf(me.links.dock)}`, { method: "POST" });
     expect(response.status).toBe(401);
@@ -192,6 +198,69 @@ describe("ChatSwarm end to end", () => {
     const { data: before } = await call<Me>("GET", "/api/me");
     await call("POST", "/api/keys/reset");
     const oldKey = keyOf(before.links.dock);
-    expect((await call("POST", `/api/queue/pause?key=${oldKey}`, {}, false)).status).toBe(401);
+    expect((await call("POST", `/api/queue/pause?key=${oldKey}`, {}, false)).status).toBe(403);
+  });
+});
+
+describe("Moderators", () => {
+  const tokens = { accessToken: "token" };
+
+  /** A moderator logs in through the mod page: their account gets no swarm of its own. */
+  async function modSession(login: string): Promise<{ id: string; cookie: string }> {
+    const id = await accounts.login("twitch", { id: `id-${login}`, login, displayName: login }, tokens, undefined, {
+      asModerator: true,
+    });
+    return { id, cookie: `chatswarm_session=${encodeURIComponent(app.signCookie(id))}` };
+  }
+
+  async function as<T>(session: string, method: string, path: string, body?: unknown) {
+    const response = await fetch(`${baseUrl}${path}`, {
+      method,
+      headers: { cookie: session, ...(body ? { "content-type": "application/json" } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    return { status: response.status, data: (await response.json().catch(() => ({}))) as T };
+  }
+
+  it("lets a mod the streamer added use the queue under their own name, until removed", async () => {
+    const { data: me } = await call<{ streamer: { id: string } }>("GET", "/api/me");
+    const channel = me.streamer.id;
+    const mod = await modSession("ModGuy");
+
+    expect((await as(mod.cookie, "POST", `/api/queue/pause?channel=${channel}`)).status).toBe(403);
+    expect((await accounts.allStreamerIds()).includes(mod.id)).toBe(false);
+
+    await call("POST", "/api/moderators", { platform: "twitch", login: "@ModGuy" });
+    const { data } = await as<{ channels: { streamerId: string }[] }>(mod.cookie, "GET", "/api/mod/channels");
+    expect(data.channels.map((c) => c.streamerId)).toEqual([channel]);
+
+    const { data: test } = await call<Prompt>("POST", "/api/test-prompt", { text: "add a mod-approved hat" });
+    const approved = await as<Prompt>(mod.cookie, "POST", `/api/queue/${test.id}/approve?channel=${channel}`);
+    expect(approved.status).toBe(200);
+    expect(approved.data.history.at(-1)?.by).toEqual({ kind: "moderator", name: "ModGuy" });
+
+    await call("DELETE", "/api/moderators", { platform: "twitch", login: "modguy" });
+    expect((await as(mod.cookie, "POST", `/api/queue/pause?channel=${channel}`)).status).toBe(403);
+  });
+
+  it("learns mods from chat badges and the platform list, but never overrides a manual choice", async () => {
+    const streamer = await accounts.create("Badge streamer");
+    const kickMod = { id: "k1", login: "KickMod" };
+
+    await moderators.seenInChat(streamer, "kick", kickMod, true);
+    expect(await moderators.list(streamer)).toEqual([{ platform: "kick", login: "kickmod", source: "chat" }]);
+    await moderators.seenInChat(streamer, "kick", kickMod, false);
+    expect(await moderators.list(streamer)).toEqual([]);
+
+    await moderators.add(streamer, "twitch", "trusted");
+    await moderators.syncFromPlatform(streamer, "twitch", [{ id: "t1", login: "TwitchMod" }]);
+    await moderators.seenInChat(streamer, "twitch", { id: "t2", login: "trusted" }, false);
+    expect((await moderators.list(streamer)).map((m) => `${m.login}:${m.source}`)).toEqual([
+      "trusted:manual",
+      "twitchmod:platform",
+    ]);
+
+    await moderators.syncFromPlatform(streamer, "twitch", []);
+    expect((await moderators.list(streamer)).map((m) => m.login)).toEqual(["trusted"]);
   });
 });

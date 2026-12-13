@@ -47,12 +47,19 @@ export class Accounts {
    * to, creating one on first login. When someone already logged in adds
    * another platform, it is attached to their streamer.
    */
-  async login(platform: Platform, profile: Profile, tokens: TokenSet, currentStreamerId?: string): Promise<string> {
+  async login(
+    platform: Platform,
+    profile: Profile,
+    tokens: TokenSet,
+    currentStreamerId?: string,
+    { asModerator = false } = {},
+  ): Promise<string> {
     const [existing] = await this.db.query<{ streamer_id: string }>(
       "SELECT streamer_id FROM platform_accounts WHERE platform = $1 AND platform_user_id = $2",
       [platform, profile.id],
     );
-    const streamerId = currentStreamerId ?? existing?.streamer_id ?? (await this.create(profile.displayName));
+    const streamerId =
+      currentStreamerId ?? existing?.streamer_id ?? (await this.create(profile.displayName, { streaming: !asModerator }));
 
     await this.db.query(
       `INSERT INTO platform_accounts (platform, platform_user_id, streamer_id, login, display_name, tokens)
@@ -65,21 +72,27 @@ export class Accounts {
   }
 
   /** Creates a streamer without a platform login. Used by the development login. */
-  async create(displayName: string): Promise<string> {
+  async create(displayName: string, { streaming = true } = {}): Promise<string> {
     const id = randomUUID();
-    await this.db.query("INSERT INTO streamers (id, display_name, settings, keys) VALUES ($1, $2, $3, $4)", [
+    await this.db.query("INSERT INTO streamers (id, display_name, settings, keys, streaming) VALUES ($1, $2, $3, $4, $5)", [
       id,
       displayName,
       DEFAULT_SETTINGS,
       "",
+      streaming,
     ]);
     await this.resetKeys(id);
     return id;
   }
 
+  /** A moderator-only account starts using ChatSwarm on their own channel. */
+  async startStreaming(streamerId: string): Promise<void> {
+    await this.db.query("UPDATE streamers SET streaming = true WHERE id = $1", [streamerId]);
+  }
+
   async get(streamerId: string): Promise<Streamer | undefined> {
-    const [row] = await this.db.query<{ display_name: string; settings: StreamerSettings }>(
-      "SELECT display_name, settings FROM streamers WHERE id = $1",
+    const [row] = await this.db.query<{ display_name: string; settings: StreamerSettings; streaming: boolean }>(
+      "SELECT display_name, settings, streaming FROM streamers WHERE id = $1",
       [streamerId],
     );
     if (!row) return undefined;
@@ -97,6 +110,7 @@ export class Accounts {
       displayName: row.display_name,
       // Merge with defaults so settings added in later versions always exist.
       settings: { ...DEFAULT_SETTINGS, ...row.settings, rules: { ...DEFAULT_SETTINGS.rules, ...row.settings.rules } },
+      streaming: row.streaming,
       platforms: platforms.map((p) => ({
         platform: p.platform,
         platformUserId: p.platform_user_id,
@@ -108,7 +122,7 @@ export class Accounts {
   }
 
   async allStreamerIds(): Promise<string[]> {
-    return (await this.db.query<{ id: string }>("SELECT id FROM streamers")).map((row) => row.id);
+    return (await this.db.query<{ id: string }>("SELECT id FROM streamers WHERE streaming")).map((row) => row.id);
   }
 
   async updateSettings(streamerId: string, settings: StreamerSettings): Promise<void> {

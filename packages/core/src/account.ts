@@ -8,6 +8,8 @@ export interface Streamer {
   id: string;
   displayName: string;
   settings: StreamerSettings;
+  /** False for accounts that only moderate others; they get a swarm once they start using ChatSwarm themselves. */
+  streaming: boolean;
   platforms: PlatformAccount[];
   donationTools: DonationTool[];
 }
@@ -53,4 +55,25 @@ export interface ServerFeatures {
   /** Names of the ChatSwarm bot accounts per platform, if the server owner connected them. */
   bots: Record<Platform, string | null>;
   devMode: boolean;
+}
+
+/**
+ * Where ChatSwarm learned someone moderates a channel:
+ *   platform  the platform's moderator list (Twitch)
+ *   chat      seen with a moderator badge in the streamer's chat
+ *   manual    added by the streamer in the dashboard
+ */
+export type ModeratorSource = "platform" | "chat" | "manual";
+
+export interface Moderator {
+  platform: Platform;
+  /** Lowercase username. */
+  login: string;
+  source: ModeratorSource;
+}
+
+/** A channel someone may moderate. */
+export interface ModChannel {
+  streamerId: string;
+  displayName: string;
 }

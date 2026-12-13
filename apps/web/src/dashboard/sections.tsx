@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import type { Platform, PromptStats, StreamerLinks, StreamerSettings } from "@chatswarm/core";
+import type { Moderator, ModeratorSource, Platform, PromptStats, StreamerLinks, StreamerSettings } from "@chatswarm/core";
 import { api } from "../api";
 import { useAction } from "../toast";
 import { Card, ConnectionRow, CopyField } from "./parts";
@@ -292,11 +292,89 @@ export function Obs({ links, onReset }: { links: StreamerLinks; onReset: (links:
       </p>
       <CopyField value={links.overlay} />
       <p className="hint">
-        Queue: in OBS go to Docks › Custom Browser Docks and add this URL. Share it with your mods too: it lets them approve and
-        skip.
+        Queue: in OBS go to Docks › Custom Browser Docks and add this URL. Keep it to yourself: your mods log in at{" "}
+        <a href="/mod">{location.host}/mod</a> instead.
       </p>
       <CopyField value={links.dock} />
       <button onClick={reset}>Reset all links</button> <span className="muted">Use this if a link leaked.</span>
+    </Card>
+  );
+}
+
+const SOURCE_LABEL: Record<ModeratorSource, string> = {
+  platform: "from Twitch",
+  chat: "seen in chat",
+  manual: "added by you",
+};
+
+/** Who can moderate the queue. Mostly learned from the platforms; the streamer can add or remove people by hand. */
+export function Moderators({ data }: { data: Dashboard }) {
+  const run = useAction();
+  const connected = data.streamer.platforms.map((p) => p.platform);
+  const choices: Platform[] = connected.length ? connected : ["twitch", "kick", "youtube"];
+  const [mods, setMods] = useState<Moderator[]>([]);
+  const [platform, setPlatform] = useState<Platform>(choices[0]!);
+  const [login, setLogin] = useState("");
+
+  useEffect(() => {
+    void api<{ moderators: Moderator[] }>("GET", "/api/moderators").then((r) => setMods(r.moderators));
+  }, []);
+
+  const change = (method: "POST" | "DELETE", body: { platform: Platform; login: string }) =>
+    run(async () => setMods((await api<{ moderators: Moderator[] }>(method, "/api/moderators", body)).moderators));
+
+  const add = (event: FormEvent) => {
+    event.preventDefault();
+    if (login.trim()) void change("POST", { platform, login }).then(() => setLogin(""));
+  };
+
+  return (
+    <Card
+      title="Moderators"
+      hint={
+        <>
+          Your mods log in at <a href="/mod">{location.host}/mod</a> with their own account. Twitch mods are picked up
+          automatically; on Kick and YouTube they show up after chatting once with their mod badge while the ChatSwarm bot is in
+          your chat. You can also add someone here. Twitch mods missing? Log in with Twitch again once to give ChatSwarm access to
+          your mod list.
+        </>
+      }
+    >
+      {mods.length === 0 && <p className="muted">No moderators yet.</p>}
+      {mods.map((mod) => (
+        <div className="row" key={`${mod.platform}:${mod.login}`}>
+          <span className="grow">
+            {mod.login} <span className="muted">· {PLATFORM_NAMES[mod.platform]}</span>
+          </span>
+          <span className="muted">{SOURCE_LABEL[mod.source]}</span>
+          <button onClick={() => void change("DELETE", mod)}>Remove</button>
+        </div>
+      ))}
+      <form onSubmit={add} className="copy" style={{ marginTop: 12 }}>
+        <select value={platform} onChange={(e) => setPlatform(e.target.value as Platform)} aria-label="Platform">
+          {choices.map((p) => (
+            <option key={p} value={p}>
+              {PLATFORM_NAMES[p]}
+            </option>
+          ))}
+        </select>
+        <input type="text" placeholder="Username" value={login} onChange={(e) => setLogin(e.target.value)} />
+        <button type="submit">Add</button>
+      </form>
+    </Card>
+  );
+}
+
+/** For accounts that only moderate others: a way to their queues, or to start with their own channel. */
+export function ModeratorOnly({ reload }: { reload: () => Promise<void> }) {
+  const run = useAction();
+  const start = () => run(async () => (await api("POST", "/api/start-streaming"), await reload()), "Welcome to ChatSwarm");
+  return (
+    <Card title="You're here as a moderator" hint="Your account is set up to moderate other streamers' queues.">
+      <a className="button primary" href="/mod">
+        Open my mod queue
+      </a>{" "}
+      <button onClick={start}>Use ChatSwarm on my own channel</button>
     </Card>
   );
 }

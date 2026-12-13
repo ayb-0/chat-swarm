@@ -19,8 +19,8 @@ export class YouTubeBot {
       name: "youtube",
       connect: async (onMessage) => {
         const botChannelId = (await this.accounts.bot("youtube"))?.platformUserId;
-        live.onChat(({ authorChannelId, ...message }) => {
-          if (authorChannelId !== botChannelId) onMessage(message);
+        live.onChat((message) => {
+          if (message.sender.id !== botChannelId) onMessage(message);
         });
       },
       say: async (text) => {

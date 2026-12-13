@@ -10,7 +10,10 @@ export interface ChatChannel {
 }
 
 export interface ChatMessage {
+  /** Display name. */
   user: string;
+  /** The platform's account id and login, to recognise moderators and the bot itself. */
+  sender: { id: string; login: string };
   /** Moderators and the broadcaster. */
   isModerator: boolean;
   text: string;

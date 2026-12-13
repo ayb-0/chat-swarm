@@ -22,9 +22,9 @@ export class KickBot {
     return {
       name: "kick",
       connect: async (onMessage) => {
-        const botId = Number((await this.accounts.bot("kick"))?.platformUserId);
-        stopListening = this.webhooks.listenToChat(broadcasterUserId, ({ senderId, ...message }) => {
-          if (senderId !== botId) onMessage(message);
+        const botId = (await this.accounts.bot("kick"))?.platformUserId;
+        stopListening = this.webhooks.listenToChat(broadcasterUserId, (message) => {
+          if (message.sender.id !== botId) onMessage(message);
         });
       },
       say: async (text) => {

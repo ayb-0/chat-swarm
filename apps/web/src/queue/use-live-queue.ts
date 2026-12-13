@@ -12,8 +12,11 @@ type Message =
   | { type: "prompt"; prompt: Prompt }
   | { type: "paused"; paused: boolean };
 
-/** The streamer's queue, kept up to date over a WebSocket that reconnects by itself. */
-export function useLiveQueue(key: string): LiveQueue {
+/**
+ * A channel's queue, kept up to date over a WebSocket that reconnects by itself.
+ * `access` is the query that opens it, e.g. "key=..." or "channel=...".
+ */
+export function useLiveQueue(access: string): LiveQueue {
   const [prompts, setPrompts] = useState(new Map<string, Prompt>());
   const [paused, setPaused] = useState(false);
   const [connected, setConnected] = useState(false);
@@ -26,7 +29,7 @@ export function useLiveQueue(key: string): LiveQueue {
     const ping = setInterval(() => socket?.readyState === WebSocket.OPEN && socket.send("ping"), 240_000);
 
     const connect = () => {
-      socket = new WebSocket(`${location.origin.replace("http", "ws")}/live?key=${encodeURIComponent(key)}`);
+      socket = new WebSocket(`${location.origin.replace("http", "ws")}/live?${access}`);
       socket.onopen = () => setConnected(true);
       socket.onclose = () => {
         setConnected(false);
@@ -50,7 +53,7 @@ export function useLiveQueue(key: string): LiveQueue {
       clearInterval(ping);
       socket.close();
     };
-  }, [key]);
+  }, [access]);
 
   return { prompts: [...prompts.values()].sort((a, b) => b.number - a.number), paused, connected };
 }

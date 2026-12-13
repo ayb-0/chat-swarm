@@ -53,8 +53,13 @@ export class TwitchBot {
 
     const client = new ChatClient({ authProvider: auth, channels: () => [...this.handlers.keys()] });
     client.onMessage((channel, _user, text, message) => {
-      const { displayName, isMod, isBroadcaster } = message.userInfo;
-      this.handlers.get(normalize(channel))?.({ user: displayName, isModerator: isMod || isBroadcaster, text });
+      const { displayName, userId, userName, isMod, isBroadcaster } = message.userInfo;
+      this.handlers.get(normalize(channel))?.({
+        user: displayName,
+        sender: { id: userId, login: userName },
+        isModerator: isMod || isBroadcaster,
+        text,
+      });
     });
     client.connect();
     this.client = client;

@@ -87,6 +87,7 @@ function Landing() {
     <main className="page home">
       <nav className="home-nav">
         <strong>ChatSwarm</strong>
+        <a href="/mod">Moderators</a>
         <a href={REPO}>GitHub</a>
         <ThemeToggle />
       </nav>

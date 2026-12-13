@@ -13,6 +13,7 @@ import { oauthProvider, type OAuthName, type OAuthProvider } from "./oauth.js";
 import { createSafetyCheck } from "./safety.js";
 import { Secrets } from "./secrets.js";
 import { Swarms } from "./swarms.js";
+import { Moderators } from "./moderators.js";
 
 const config = loadConfig();
 const db = await openDatabase(config.databaseUrl, join(config.localDataDir, "db"));
@@ -27,6 +28,7 @@ if (config.oauth.youtube) oauth.youtube_bot = oauthProvider("youtube_bot", confi
 if (config.oauth.kick) oauth.kick_bot = oauthProvider("kick_bot", config.oauth.kick);
 
 const accounts = new Accounts(db, new Secrets(config.encryptionKey), oauth);
+const moderators = new Moderators(db);
 const log = createLogger();
 const kickWebhooks = new KickWebhooks(log);
 
@@ -40,6 +42,7 @@ await bots.twitch?.reload();
 const swarms = new Swarms({
   db,
   accounts,
+  moderators,
   safety: createSafetyCheck({ anthropicApiKey: config.anthropicApiKey }),
   kickWebhooks,
   twitchClient: config.oauth.twitch,
@@ -51,6 +54,7 @@ await swarms.startAll();
 const app = await createApp({
   db,
   accounts,
+  moderators,
   swarms,
   oauth,
   kickWebhooks,

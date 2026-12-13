@@ -89,7 +89,8 @@ const kick = {
  */
 const SPECS: Record<OAuthName, ProviderSpec> = {
   // Streamers: cheers. Kick also needs channel:read and events:subscribe for gifts and chat webhooks.
-  twitch: { ...twitch, scopes: ["bits:read"] },
+  // moderation:read lets ChatSwarm give the channel's Twitch mods access to the queue.
+  twitch: { ...twitch, scopes: ["bits:read", "moderation:read"] },
   youtube: { ...youtube, scopes: ["https://www.googleapis.com/auth/youtube.readonly"] },
   kick: { ...kick, scopes: ["user:read", "channel:read", "events:subscribe"] },
   // Bots. Posting in YouTube live chat needs the broader force-ssl scope; only the bot gets it.

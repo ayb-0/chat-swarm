@@ -19,7 +19,9 @@ function fakeChat() {
     },
     async disconnect() {},
   };
-  return { channel, said, type: (message: ChatMessage) => deliver(message) };
+  const type = (message: Omit<ChatMessage, "sender">) =>
+    deliver({ ...message, sender: { id: message.user, login: message.user } });
+  return { channel, said, type };
 }
 
 let count = 0;

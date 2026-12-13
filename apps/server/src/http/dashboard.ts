@@ -24,7 +24,7 @@ const settingsSchema = z.object({
  * logged-in session.
  */
 export function registerDashboard(app: FastifyInstance, deps: AppDependencies): void {
-  const { accounts, swarms, oauth, bots, db, publicUrl, devMode } = deps;
+  const { accounts, moderators, swarms, oauth, bots, db, publicUrl, devMode } = deps;
 
   /** Public: the landing page needs to know which logins exist. */
   app.get("/api/features", async (): Promise<ServerFeatures> => ({
@@ -49,6 +49,52 @@ export function registerDashboard(app: FastifyInstance, deps: AppDependencies): 
     const parsed = settingsSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? "Invalid settings" });
     await accounts.updateSettings(streamerId, parsed.data);
+    await swarms.reload(streamerId);
+    return { ok: true };
+  });
+
+  /** Channels the logged-in person may moderate. Their own channel is on /dashboard instead. */
+  app.get("/api/mod/channels", async (request, reply) => {
+    const accountId = await requireSession(request, reply);
+    if (!accountId) return;
+    const account = await accounts.get(accountId);
+    return { name: account?.displayName ?? "", channels: await moderators.channelsFor(accountId) };
+  });
+
+  app.get("/api/moderators", async (request, reply) => {
+    const streamerId = await requireSession(request, reply);
+    if (!streamerId) return;
+    return { moderators: await moderators.list(streamerId) };
+  });
+
+  const moderatorBody = z.object({
+    platform: z.enum(["twitch", "kick", "youtube"]),
+    login: z.string().trim().min(1).max(60),
+  });
+
+  app.post("/api/moderators", async (request, reply) => {
+    const streamerId = await requireSession(request, reply);
+    if (!streamerId) return;
+    const parsed = moderatorBody.safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({ error: "Enter a platform and a username" });
+    await moderators.add(streamerId, parsed.data.platform, parsed.data.login);
+    return { moderators: await moderators.list(streamerId) };
+  });
+
+  app.delete("/api/moderators", async (request, reply) => {
+    const streamerId = await requireSession(request, reply);
+    if (!streamerId) return;
+    const parsed = moderatorBody.safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({ error: "Enter a platform and a username" });
+    await moderators.remove(streamerId, parsed.data.platform, parsed.data.login);
+    return { moderators: await moderators.list(streamerId) };
+  });
+
+  /** A moderator-only account starts using ChatSwarm on their own channel. */
+  app.post("/api/start-streaming", async (request, reply) => {
+    const streamerId = await requireSession(request, reply);
+    if (!streamerId) return;
+    await accounts.startStreaming(streamerId);
     await swarms.reload(streamerId);
     return { ok: true };
   });
