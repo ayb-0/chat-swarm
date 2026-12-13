@@ -371,3 +371,49 @@ textarea {
     animation: none;
   }
 }
+
+.alert-preview-inner > * {
+  animation: alert-in 400ms ease;
+}
+@keyframes alert-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+.home-loop {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 40px;
+  align-items: center;
+  margin-bottom: 56px;
+}
+/* Looks like stream chat in both themes. */
+.chat-preview {
+  background: #0e0e10;
+  color: #efeff1;
+  border: 1px solid #2a2a2f;
+  border-radius: 10px;
+  padding: 14px 16px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.chat-line {
+  padding: 3px 0;
+}
+.chat-line strong {
+  color: #a970ff;
+}
+.chat-line.bot strong {
+  color: #53fc18;
+}
+@media (max-width: 760px) {
+  .home-loop {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .alert-preview-inner > * {
+    animation: none;
+  }
+}

@@ -15,35 +15,62 @@ const LOGINS: { platform: Platform; label: string; color: string }[] = [
 
 const STEPS = [
   {
-    title: "A viewer sends an idea",
+    title: "Chat sends it",
     text: (
       <>
-        With a tip, bits or Kicks: <code>!swarm make the floor lava</code>
+        Tip, cheer or throw Kicks with <code>!swarm make every enemy scream when it dies</code>
       </>
     ),
   },
   {
-    title: "Your mods approve it",
+    title: "Mods filter the slop",
     text: (
       <>
-        In chat with <code>!approve 3</code>, or with one click in the queue. Nothing reaches your AI without a yes.
+        <code>!approve 3</code> for the W ideas, <code>!skip 3</code> for the cringe. Nothing reaches your AI without a yes.
       </>
     ),
   },
   {
-    title: "Your AI builds it live",
-    text: "Claude Code, Codex or the Claude app picks it up and builds it while your viewers watch the alert.",
+    title: "The swarm builds it",
+    text: (
+      <>
+        Your AI ships it live while chat watches. Regret it? <code>!undo 3</code>
+      </>
+    ),
   },
 ];
 
 const FEATURES = [
-  ["Your own AI", "Keep using Claude Code, Codex or the Claude app. ChatSwarm just feeds it approved ideas."],
+  ["Bring your own AI", "Claude Code, Codex or the Claude app. Keep vibecoding the way you already do; ChatSwarm feeds it chat."],
   [
-    "Your money stays yours",
-    "Tips, bits and Kicks go through Twitch, Kick, StreamElements and Streamlabs as always. We take no cut.",
+    "Every idea is a tip",
+    "Ideas come with tips, bits and Kicks through Twitch, Kick, StreamElements and Streamlabs. We take no cut.",
   ],
-  ["Five-minute setup", "Log in, add the overlay to OBS, paste one line into your AI. No app to install."],
-  ["Safe by default", "Mods approve every idea, viewer text is treated as untrusted, and Pause or Panic stops it all."],
+  ["Live in five minutes", "Log in, drop the overlay in OBS, paste one line into your AI. No app to install."],
+  ["Chaos, contained", "Mods approve everything, viewer text is treated as untrusted, and Panic stops the swarm instantly."],
+];
+
+/** Invented viewers and ideas for the alert preview, the kind of thing chat sends on a vibecoding stream. */
+const EXAMPLES = [
+  { viewer: "ThomasX72", amount: "€15", idea: "make the floor lava" },
+  { viewer: "juicer_99", amount: "500 bits", idea: "add a boss that is just a giant juice box" },
+  { viewer: "kekw_enjoyer", amount: "1000 Kicks", idea: "every time you jump, the music speeds up" },
+  { viewer: "modcheck", amount: "$10", idea: "give the player a rubber chicken that does 9999 damage" },
+  { viewer: "rotbrain", amount: "€20", idea: "rename every enemy to the last person who tipped" },
+];
+
+/** A made-up slice of chat, so streamers see the loop in one glance. */
+const CHAT: { user: string; text: string; bot?: boolean }[] = [
+  { user: "juicer_99", text: "!swarm add a boss that is just a giant juice box" },
+  {
+    user: "ChatSwarmBot",
+    text: '#7 from @juicer_99: "add a boss that is just a giant juice box" Mods: !approve 7 or !skip 7',
+    bot: true,
+  },
+  { user: "a_mod", text: "!approve 7" },
+  { user: "ChatSwarmBot", text: "#7 approved and queued for the swarm.", bot: true },
+  { user: "viewer123", text: "NO WAY 😭" },
+  { user: "ChatSwarmBot", text: "#7 is in the game.", bot: true },
 ];
 
 function Landing() {
@@ -66,10 +93,10 @@ function Landing() {
 
       <section className="home-hero">
         <div>
-          <h1>Let your chat build with your AI.</h1>
+          <h1>Let chat cook.</h1>
           <p className="home-lead">
-            Viewers tip with <code>!swarm</code> and an idea, your mods approve it, and your own AI builds it live on stream. You
-            earn from every idea.
+            Your viewers throw ideas at your AI with <code>!swarm</code> and a tip. Mods filter the slop, your AI builds the rest
+            live on stream, and every idea pays.
           </p>
           {failed && <p className="error">Login failed. Try again.</p>}
           <div className="home-logins">
@@ -97,6 +124,17 @@ function Landing() {
         <AlertPreview />
       </section>
 
+      <section className="home-loop">
+        <div>
+          <h2>Built for vibecoding streams</h2>
+          <p className="home-lead">
+            You're already building live with an AI. ChatSwarm hands chat the keyboard, with a tip as the entry fee and your mods
+            as the bouncers.
+          </p>
+        </div>
+        <ChatPreview />
+      </section>
+
       <section>
         <h2>How it works</h2>
         <ol className="home-steps">
@@ -110,7 +148,7 @@ function Landing() {
       </section>
 
       <section>
-        <h2>Made for streamers</h2>
+        <h2>Why streamers use it</h2>
         <div className="home-features">
           {FEATURES.map(([title, text]) => (
             <div key={title}>
@@ -128,17 +166,37 @@ function Landing() {
   );
 }
 
-/** A still of the real on-stream alert, so streamers see what their viewers will see. */
+/** The real on-stream alert, cycling through example ideas. */
 function AlertPreview() {
+  const [index, setIndex] = useState(0);
+  useEffect(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = setInterval(() => setIndex((i) => (i + 1) % EXAMPLES.length), 3200);
+    return () => clearInterval(timer);
+  }, []);
+  const { viewer, amount, idea } = EXAMPLES[index]!;
+
   return (
     <div className="alert-preview" aria-label="Example of the alert on stream">
-      <div className="alert-preview-inner">
+      <div className="alert-preview-inner" key={index}>
         <div className="alert-preview-title">
-          ThomasX72 joined the swarm <span>€15</span>
+          {viewer} joined the swarm <span>{amount}</span>
         </div>
-        <div className="alert-preview-idea">make the floor lava</div>
+        <div className="alert-preview-idea">{idea}</div>
         <div className="alert-preview-label">ChatSwarm</div>
       </div>
+    </div>
+  );
+}
+
+function ChatPreview() {
+  return (
+    <div className="chat-preview" aria-label="Example of chat with ChatSwarm">
+      {CHAT.map(({ user, text, bot }, index) => (
+        <div key={index} className={bot ? "chat-line bot" : "chat-line"}>
+          <strong>{user}:</strong> {text}
+        </div>
+      ))}
     </div>
   );
 }
