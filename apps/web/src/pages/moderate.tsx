@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import type { Prompt, PromptStatus } from "@chatswarm/core";
 import { api } from "../api";
 import { useLiveQueue } from "../queue/use-live-queue";
+import { ThemeToggle } from "../theme";
 import { ToastProvider, useAction } from "../toast";
 import "../styles.css";
 
@@ -48,6 +49,7 @@ function Queue() {
         <button className="danger" onClick={panic}>
           Panic
         </button>
+        <ThemeToggle />
       </header>
       <p className={paused ? "warn" : "muted"} style={{ margin: "0 0 12px" }}>
         {!connected ? "Disconnected, retrying…" : paused ? "Paused: nothing goes to the AI" : "Live"}

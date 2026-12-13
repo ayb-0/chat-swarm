@@ -16,6 +16,7 @@ export function registerPages(app: FastifyInstance, contactEmail: string | undef
   void app.register(fastifyStatic, { root: PUBLIC_DIR, serve: false });
 
   app.get("/overlay", async (_request, reply) => reply.sendFile("overlay.html", PUBLIC_DIR));
+  app.get("/theme.js", async (_request, reply) => reply.sendFile("theme.js", PUBLIC_DIR));
 
   const contact = contactEmail
     ? `<a href="mailto:${escapeHtml(contactEmail)}">${escapeHtml(contactEmail)}</a>`

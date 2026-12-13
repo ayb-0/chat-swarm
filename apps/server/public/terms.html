@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="data:," />
+    <script src="/theme.js"></script>
     <title>ChatSwarm terms</title>
     <style>
       body {
@@ -11,6 +12,7 @@
           15px/1.6 system-ui,
           sans-serif;
         color: #111;
+        background: #fff;
         max-width: 680px;
         margin: 0 auto;
         padding: 32px 24px 64px;
@@ -28,6 +30,17 @@
       .muted {
         color: #777;
       }
+      /* Dark mode, chosen by /theme.js like the rest of ChatSwarm. */
+      [data-theme="dark"] {
+        color-scheme: dark;
+      }
+      [data-theme="dark"] body {
+        color: #ececee;
+        background: #0f0f11;
+      }
+      [data-theme="dark"] a {
+        color: #7aa7ff;
+      }
     </style>
   </head>
   <body>
@@ -36,8 +49,8 @@
     <p class="muted">Last updated: 13 December 2026</p>
 
     <p>
-      ChatSwarm is run from the Netherlands. Contact: {{CONTACT}}. By using ChatSwarm you agree to these terms.
-      ChatSwarm is free and in beta, so things may change or break.
+      ChatSwarm is run from the Netherlands. Contact: {{CONTACT}}. By using ChatSwarm you agree to these terms. ChatSwarm is free
+      and in beta, so things may change or break.
     </p>
 
     <h2>What ChatSwarm does</h2>

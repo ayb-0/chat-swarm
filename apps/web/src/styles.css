@@ -1,16 +1,63 @@
 * {
   box-sizing: border-box;
 }
+/* Light by default; theme.js sets data-theme="dark" from the saved choice or the system setting. */
+:root {
+  color-scheme: light;
+  --bg: #fafafa;
+  --surface: #fff;
+  --text: #111;
+  --text-soft: #444;
+  --hint: #666;
+  --muted: #999;
+  --border: #e3e3e3;
+  --border-strong: #bbb;
+  --row-border: #f0f0f0;
+  --field: #fff;
+  --field-soft: #f8f8f8;
+  --code: #eee;
+  --inverse-bg: #111;
+  --inverse-text: #fff;
+  --good: #1a7f37;
+  --warn: #a15c00;
+  --bad: #b00020;
+  --link: #1a5fd0;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f0f11;
+  --surface: #18181b;
+  --text: #ececee;
+  --text-soft: #c4c4c8;
+  --hint: #a1a1aa;
+  --muted: #71717a;
+  --border: #2a2a2f;
+  --border-strong: #45454d;
+  --row-border: #232328;
+  --field: #111114;
+  --field-soft: #111114;
+  --code: #27272a;
+  --inverse-bg: #ececee;
+  --inverse-text: #111;
+  --good: #4ade80;
+  --warn: #f5a524;
+  --bad: #f87171;
+  --link: #7aa7ff;
+}
+
 body {
   font:
     15px/1.5 system-ui,
     sans-serif;
   margin: 0;
-  color: #111;
-  background: #fafafa;
+  color: var(--text);
+  background: var(--bg);
+}
+a {
+  color: var(--link);
 }
 code {
-  background: #eee;
+  background: var(--code);
   padding: 1px 5px;
   border-radius: 4px;
   font-size: 13px;
@@ -21,10 +68,10 @@ button,
   font: inherit;
   font-size: 14px;
   padding: 5px 12px;
-  border: 1px solid #bbb;
+  border: 1px solid var(--border-strong);
   border-radius: 6px;
-  background: #fff;
-  color: #111;
+  background: var(--surface);
+  color: var(--text);
   cursor: pointer;
   text-decoration: none;
   white-space: nowrap;
@@ -35,17 +82,17 @@ button:disabled {
 }
 button.primary,
 .button.primary {
-  background: #111;
-  color: #fff;
-  border-color: #111;
+  background: var(--inverse-bg);
+  color: var(--inverse-text);
+  border-color: var(--inverse-bg);
 }
 button.good {
-  border-color: #1a7f37;
-  color: #1a7f37;
+  border-color: var(--good);
+  color: var(--good);
 }
 button.danger {
-  border-color: #b00020;
-  color: #b00020;
+  border-color: var(--bad);
+  color: var(--bad);
 }
 input[type="text"],
 input[type="number"],
@@ -53,9 +100,10 @@ input[type="password"],
 textarea {
   font: inherit;
   padding: 5px 8px;
-  border: 1px solid #ccc;
+  border: 1px solid var(--border-strong);
   border-radius: 6px;
-  background: #fff;
+  background: var(--field);
+  color: var(--text);
 }
 
 .page {
@@ -78,12 +126,12 @@ textarea {
   font-size: 13px;
   padding: 2px 10px;
   border-radius: 99px;
-  background: #eee;
+  background: var(--code);
 }
 
 .card {
-  background: #fff;
-  border: 1px solid #e3e3e3;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 10px;
   padding: 18px 20px;
   margin-bottom: 16px;
@@ -93,29 +141,29 @@ textarea {
   margin: 0 0 4px;
 }
 .card .step {
-  color: #888;
+  color: var(--muted);
   font-weight: 400;
   margin-right: 6px;
 }
 .hint {
-  color: #666;
+  color: var(--hint);
   font-size: 13px;
   margin: 0 0 12px;
 }
 .muted {
-  color: #999;
+  color: var(--muted);
   font-size: 13px;
 }
 .ok {
-  color: #1a7f37;
+  color: var(--good);
   font-size: 13px;
 }
 .warn {
-  color: #a15c00;
+  color: var(--warn);
   font-size: 13px;
 }
 .error {
-  color: #b00020;
+  color: var(--bad);
   font-size: 13px;
 }
 
@@ -124,7 +172,7 @@ textarea {
   align-items: center;
   gap: 10px;
   padding: 8px 0;
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--row-border);
 }
 .row:first-of-type {
   border-top: 0;
@@ -144,7 +192,7 @@ textarea {
   font:
     13px/1.4 ui-monospace,
     monospace;
-  background: #f8f8f8;
+  background: var(--field-soft);
 }
 .copy textarea {
   height: 64px;
@@ -177,8 +225,149 @@ textarea {
   bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
-  background: #111;
-  color: #fff;
+  background: var(--inverse-bg);
+  color: var(--inverse-text);
   padding: 8px 16px;
   border-radius: 8px;
+}
+
+/* Homepage */
+.home {
+  max-width: 980px;
+}
+.home-nav {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 48px;
+}
+.home-nav strong {
+  flex: 1;
+  font-size: 18px;
+}
+.home-hero {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 40px;
+  align-items: center;
+  margin-bottom: 64px;
+}
+.home-hero h1 {
+  font-size: 42px;
+  line-height: 1.1;
+  margin: 0 0 16px;
+}
+.home-lead {
+  font-size: 17px;
+  color: var(--text-soft);
+  margin: 0 0 24px;
+}
+.home-logins {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 300px;
+  margin-bottom: 12px;
+}
+.home-logins .button {
+  text-align: center;
+  padding: 11px;
+}
+.home h2 {
+  font-size: 22px;
+  margin: 0 0 16px;
+}
+.home h3 {
+  font-size: 16px;
+  margin: 0 0 6px;
+}
+.home-steps {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 56px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  counter-reset: step;
+}
+.home-steps li {
+  margin: 0;
+  counter-increment: step;
+}
+.home-steps h3::before {
+  content: counter(step) ". ";
+  color: var(--muted);
+}
+.home-steps p,
+.home-features p {
+  margin: 0;
+  color: var(--text-soft);
+}
+.home-features {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 24px 40px;
+  margin-bottom: 56px;
+}
+.home-footer {
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+@media (max-width: 760px) {
+  .home-hero,
+  .home-steps,
+  .home-features {
+    grid-template-columns: 1fr;
+  }
+  .home-hero h1 {
+    font-size: 32px;
+  }
+}
+
+/* Same look as the alert in the OBS overlay. */
+.alert-preview {
+  padding: 3px;
+  border-radius: 18px;
+  background: linear-gradient(120deg, #7c3aed, #22d3ee, #f472b6, #7c3aed);
+  background-size: 300% 300%;
+  animation: alert-shimmer 4s linear infinite;
+  box-shadow:
+    0 0 32px rgba(124, 58, 237, 0.45),
+    0 0 80px rgba(34, 211, 238, 0.2);
+}
+.alert-preview-inner {
+  background: rgba(12, 10, 24, 0.95);
+  border-radius: 15px;
+  padding: 20px 24px;
+  color: #fff;
+}
+.alert-preview-title {
+  font-size: 21px;
+  font-weight: 700;
+}
+.alert-preview-title span {
+  color: #22d3ee;
+  margin-left: 6px;
+}
+.alert-preview-idea {
+  margin-top: 6px;
+  font-size: 18px;
+  color: #e9e5ff;
+}
+.alert-preview-label {
+  margin-top: 10px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  color: #a78bfa;
+}
+@keyframes alert-shimmer {
+  to {
+    background-position: 300% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .alert-preview {
+    animation: none;
+  }
 }

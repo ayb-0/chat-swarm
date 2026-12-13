@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import { api } from "../api";
 import { Channels, ConnectAI, DonationTools, Obs, Rules, Stats, TryIt } from "../dashboard/sections";
 import { useDashboard } from "../dashboard/use-dashboard";
+import { ThemeToggle } from "../theme";
 import { ToastProvider } from "../toast";
 import "../styles.css";
 
@@ -19,6 +20,7 @@ function DashboardPage() {
     <main className="page">
       <header className="page-header">
         <h1>ChatSwarm · {data.streamer.displayName}</h1>
+        <ThemeToggle />
         <button onClick={logout}>Log out</button>
       </header>
       <Channels data={data} reload={reload} />
