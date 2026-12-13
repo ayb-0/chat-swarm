@@ -1,0 +1,32 @@
+{
+  "name": "chatswarm",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run build -w @chatswarm/web && concurrently -k -n web,server \"npm run watch -w @chatswarm/web\" \"npm run dev -w @chatswarm/server\"",
+    "build": "npm run build -w @chatswarm/web",
+    "start": "npm run start -w @chatswarm/server",
+    "test": "vitest run",
+    "typecheck": "tsc && tsc -p apps/web",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "concurrently": "^10.1.0",
+    "prettier": "^3.10.2",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  }
+}

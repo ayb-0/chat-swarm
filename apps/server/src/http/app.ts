@@ -1,0 +1,67 @@
+import Fastify, { type FastifyBaseLogger, type FastifyInstance } from "fastify";
+import cookie from "@fastify/cookie";
+import websocket from "@fastify/websocket";
+import { pino } from "pino";
+import type { Accounts } from "../accounts.js";
+import type { Bots } from "../chat/bots.js";
+import type { KickWebhooks } from "../connectors/kick.js";
+import type { Database } from "../db.js";
+import type { OAuthName, OAuthProvider } from "../oauth.js";
+import type { Swarms } from "../swarms.js";
+import { registerMcp } from "../mcp.js";
+import { registerAuth } from "./auth.js";
+import { registerDashboard } from "./dashboard.js";
+import { registerLive } from "./live.js";
+import { registerPages } from "./pages.js";
+import { registerWebhooks } from "./webhooks.js";
+
+export interface AppDependencies {
+  db: Database;
+  accounts: Accounts;
+  swarms: Swarms;
+  oauth: Partial<Record<OAuthName, OAuthProvider>>;
+  kickWebhooks: KickWebhooks;
+  bots: Bots;
+  publicUrl: string;
+  sessionSecret: string;
+  adminKey: string;
+  devMode: boolean;
+  contactEmail: string | undefined;
+  log: FastifyBaseLogger;
+}
+
+/**
+ * The HTTP surface of ChatSwarm:
+ *   pages      the web app (landing, dashboard, queue), the OBS overlay, privacy and terms
+ *   auth       logging in with Twitch, YouTube or Kick, and connecting donation tools
+ *   dashboard  the streamer's setup page and its API (session cookie)
+ *   live       moderator page, OBS dock, overlay, live updates (per-streamer keys)
+ *   webhooks   Kick (signature-checked)
+ * plus the MCP endpoint for the streamer's AI.
+ */
+/** Shared by the app and the swarms. Keys travel in query strings; keep them out of the logs. */
+export function createLogger(): FastifyBaseLogger {
+  return pino({
+    level: process.env.LOG_LEVEL ?? "info",
+    serializers: {
+      req: (request: { method: string; url: string }) => ({
+        method: request.method,
+        url: request.url.replace(/key=[^&]+/, "key=***"),
+      }),
+    },
+  });
+}
+
+export async function createApp(deps: AppDependencies): Promise<FastifyInstance> {
+  const app = Fastify({ loggerInstance: deps.log, trustProxy: true });
+  await app.register(cookie, { secret: deps.sessionSecret });
+  await app.register(websocket);
+
+  registerPages(app, deps.contactEmail);
+  registerAuth(app, deps);
+  registerDashboard(app, deps);
+  registerLive(app, deps);
+  registerWebhooks(app, deps);
+  registerMcp(app, deps);
+  return app;
+}

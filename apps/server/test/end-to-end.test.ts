@@ -1,0 +1,187 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { AddressInfo } from "node:net";
+import type { FastifyInstance } from "fastify";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { Prompt } from "@chatswarm/core";
+import { Accounts } from "../src/accounts.js";
+import { KickWebhooks } from "../src/connectors/kick.js";
+import { openDatabase, type Database } from "../src/db.js";
+import { createApp, createLogger } from "../src/http/app.js";
+import { Secrets } from "../src/secrets.js";
+import { Swarms } from "../src/swarms.js";
+import { oauthProvider } from "../src/oauth.js";
+
+let db: Database;
+let app: FastifyInstance;
+let baseUrl: string;
+let cookie = "";
+
+beforeAll(async () => {
+  process.env.LOG_LEVEL = "silent";
+  db = await openDatabase(undefined);
+  const log = createLogger();
+  const accounts = new Accounts(db, new Secrets("test-encryption-key"), {});
+  const kickWebhooks = new KickWebhooks();
+  const swarms = new Swarms({
+    db,
+    accounts,
+    safety: async () => ({ level: "ok" }),
+    kickWebhooks,
+    twitchClient: undefined,
+    bots: {},
+    log,
+  });
+  app = await createApp({
+    db,
+    accounts,
+    swarms,
+    // Only a bot login, to check it is locked behind the admin key. Starting a login makes no network calls.
+    oauth: { kick_bot: oauthProvider("kick_bot", { clientId: "id", clientSecret: "secret" }) },
+    kickWebhooks,
+    bots: {},
+    publicUrl: "http://localhost",
+    contactEmail: "hello@example.com",
+    sessionSecret: "test-session-secret-123",
+    adminKey: "test-admin-key-1234567",
+    devMode: true,
+    log,
+  });
+  await app.listen({ port: 0, host: "127.0.0.1" });
+  baseUrl = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
+
+  const login = await fetch(`${baseUrl}/auth/dev`, { redirect: "manual" });
+  cookie = login.headers.get("set-cookie")!.split(";")[0]!;
+});
+
+afterAll(async () => {
+  await app.close();
+  await db.close();
+});
+
+async function call<T = unknown>(
+  method: string,
+  path: string,
+  body?: unknown,
+  withSession = true,
+): Promise<{ status: number; data: T }> {
+  const response = await fetch(`${baseUrl}${path}`, {
+    method,
+    headers: { ...(body ? { "content-type": "application/json" } : {}), ...(withSession ? { cookie } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  return { status: response.status, data: (await response.json().catch(() => ({}))) as T };
+}
+
+interface Me {
+  streamer: { displayName: string; settings: { rules: Record<string, unknown> } };
+  links: { dock: string; overlay: string; mcp: string };
+}
+
+const keyOf = (url: string) => new URL(url).searchParams.get("key")!;
+
+async function connectAgent(mcpUrl: string) {
+  const client = new Client({ name: "test-agent", version: "0.0.0" });
+  const url = new URL(mcpUrl);
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp${url.search}`)));
+  return client;
+}
+
+function textOf(result: Awaited<ReturnType<Client["callTool"]>>): string {
+  return (result.content as { type: string; text: string }[])[0]!.text;
+}
+
+describe("ChatSwarm end to end", () => {
+  it("logs a streamer in and gives them their links", async () => {
+    const { status, data } = await call<Me>("GET", "/api/me");
+    expect(status).toBe(200);
+    expect(data.streamer.displayName).toBe("Test streamer");
+  });
+
+  it("tells the web app which features the server offers", async () => {
+    const { data } = await call<{ logins: Record<string, boolean>; devMode: boolean }>("GET", "/api/features", undefined, false);
+    expect(data).toMatchObject({ logins: { twitch: false, youtube: false, kick: false }, devMode: true });
+  });
+
+  it("shows directions when the AI link is opened in a browser", async () => {
+    const response = await fetch(`${baseUrl}/mcp?key=anything`, { headers: { accept: "text/html" } });
+    expect(await response.text()).toContain("This link is for your AI");
+  });
+
+  it("serves privacy and terms with the contact email", async () => {
+    for (const page of ["/privacy", "/terms"]) {
+      expect(await (await fetch(`${baseUrl}${page}`)).text()).toContain("mailto:hello@example.com");
+    }
+  });
+
+  it("only lets the server owner connect a bot account", async () => {
+    // Logged in as a streamer, but without the admin key.
+    expect((await call("GET", "/auth/kick_bot")).status).toBe(401);
+    const owner = await fetch(`${baseUrl}/auth/kick_bot?key=test-admin-key-1234567`, { redirect: "manual" });
+    expect(owner.headers.get("location")).toContain("id.kick.com");
+  });
+
+  it("refuses the dashboard API without a session", async () => {
+    expect((await call("GET", "/api/me", undefined, false)).status).toBe(401);
+  });
+
+  it("shows stats", async () => {
+    const { status, data } = await call<{ prompts: number }>("GET", "/api/stats");
+    expect(status).toBe(200);
+    expect(data.prompts).toBe(0);
+  });
+
+  it("takes a test prompt through approval to the AI and back", async () => {
+    const { data: me } = await call<Me>("GET", "/api/me");
+    const { data: prompt } = await call<Prompt>("POST", "/api/test-prompt", { text: "make the floor lava" });
+    expect(prompt.status).toBe("pending");
+
+    const agent = await connectAgent(me.links.mcp);
+    const waiting = agent.callTool({ name: "wait_for_next_prompt", arguments: { wait_seconds: 5 } });
+
+    const modKey = keyOf(me.links.dock);
+    const approved = await call<Prompt>("POST", `/api/queue/${prompt.id}/approve?key=${modKey}`, { moderator: "mod" }, false);
+    expect(approved.data.status).toBe("approved");
+
+    const task = textOf(await waiting);
+    expect(task).toContain("make the floor lava");
+    expect(task).toContain(prompt.id);
+
+    await agent.callTool({ name: "report_progress", arguments: { prompt_id: prompt.id, status: "building" } });
+    const done = await agent.callTool({ name: "report_progress", arguments: { prompt_id: prompt.id, status: "done" } });
+    expect(textOf(done)).toContain("done");
+    await agent.close();
+  });
+
+  it("does not let the overlay key moderate or the moderator key act as the AI", async () => {
+    const { data: me } = await call<Me>("GET", "/api/me");
+    const overlayKey = keyOf(me.links.overlay);
+    expect((await call("POST", `/api/queue/pause?key=${overlayKey}`, {}, false)).status).toBe(401);
+
+    const response = await fetch(`${baseUrl}/mcp?key=${keyOf(me.links.dock)}`, { method: "POST" });
+    expect(response.status).toBe(401);
+  });
+
+  it("saves rules and applies them to new prompts", async () => {
+    const { data: me } = await call<Me>("GET", "/api/me");
+    const settings = { rules: { ...me.streamer.settings.rules, keyword: "!build" }, autoApprove: false, chatBot: true };
+    expect((await call("PUT", "/api/settings", settings)).status).toBe(200);
+
+    const { data: prompt } = await call<Prompt>("POST", "/api/test-prompt", { text: "add cars" });
+    expect(prompt.text).toBe("add cars");
+    expect((await call<Me>("GET", "/api/me")).data.streamer.settings.rules.keyword).toBe("!build");
+  });
+
+  it("rejects invalid rules", async () => {
+    const { data: me } = await call<Me>("GET", "/api/me");
+    const settings = { rules: { ...me.streamer.settings.rules, keyword: "swarm" }, autoApprove: false, chatBot: true };
+    expect((await call("PUT", "/api/settings", settings)).status).toBe(400);
+  });
+
+  it("invalidates old links after a reset", async () => {
+    const { data: before } = await call<Me>("GET", "/api/me");
+    await call("POST", "/api/keys/reset");
+    const oldKey = keyOf(before.links.dock);
+    expect((await call("POST", `/api/queue/pause?key=${oldKey}`, {}, false)).status).toBe(401);
+  });
+});

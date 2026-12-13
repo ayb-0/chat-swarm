@@ -1,0 +1,86 @@
+import { join } from "node:path";
+import { Accounts } from "./accounts.js";
+import type { Platform } from "@chatswarm/core";
+import { botNames, type Bots } from "./chat/bots.js";
+import { KickBot } from "./chat/kick-bot.js";
+import { TwitchBot } from "./chat/twitch-bot.js";
+import { YouTubeBot } from "./chat/youtube-bot.js";
+import { loadConfig } from "./config.js";
+import { KickWebhooks } from "./connectors/kick.js";
+import { openDatabase } from "./db.js";
+import { createApp, createLogger } from "./http/app.js";
+import { oauthProvider, type OAuthName, type OAuthProvider } from "./oauth.js";
+import { createSafetyCheck } from "./safety.js";
+import { Secrets } from "./secrets.js";
+import { Swarms } from "./swarms.js";
+
+const config = loadConfig();
+const db = await openDatabase(config.databaseUrl, join(config.localDataDir, "db"));
+
+const oauth: Partial<Record<OAuthName, OAuthProvider>> = {};
+for (const [name, client] of Object.entries(config.oauth)) {
+  oauth[name as OAuthName] = oauthProvider(name as OAuthName, client);
+}
+// The ChatSwarm bots log in through the same apps as streamers.
+if (config.oauth.twitch) oauth.twitch_bot = oauthProvider("twitch_bot", config.oauth.twitch);
+if (config.oauth.youtube) oauth.youtube_bot = oauthProvider("youtube_bot", config.oauth.youtube);
+if (config.oauth.kick) oauth.kick_bot = oauthProvider("kick_bot", config.oauth.kick);
+
+const accounts = new Accounts(db, new Secrets(config.encryptionKey), oauth);
+const log = createLogger();
+const kickWebhooks = new KickWebhooks(log);
+
+const bots: Bots = {
+  twitch: config.oauth.twitch && new TwitchBot(accounts, config.oauth.twitch, log),
+  youtube: config.oauth.youtube && new YouTubeBot(accounts),
+  kick: config.oauth.kick && new KickBot(accounts, kickWebhooks),
+};
+await bots.twitch?.reload();
+
+const swarms = new Swarms({
+  db,
+  accounts,
+  safety: createSafetyCheck({ anthropicApiKey: config.anthropicApiKey }),
+  kickWebhooks,
+  twitchClient: config.oauth.twitch,
+  bots,
+  log,
+});
+await swarms.startAll();
+
+const app = await createApp({
+  db,
+  accounts,
+  swarms,
+  oauth,
+  kickWebhooks,
+  bots,
+  publicUrl: config.publicUrl,
+  sessionSecret: config.sessionSecret,
+  adminKey: config.adminKey,
+  devMode: config.devMode,
+  contactEmail: config.contactEmail,
+  log,
+});
+
+await app.listen({ port: config.port, host: "0.0.0.0" });
+app.log.info(`ChatSwarm is running at ${config.publicUrl}`);
+if (config.devMode) app.log.info(`Dev mode: log in as a test streamer at ${config.publicUrl}/auth/dev`);
+for (const [platform, name] of Object.entries(await botNames(bots))) {
+  if (bots[platform as Platform] && !name) {
+    app.log.info(
+      // Never log the admin key itself: logs are shared and kept longer than secrets should be.
+      `No ChatSwarm bot on ${platform} yet. Connect it at ${config.publicUrl}/auth/${platform}_bot?key=<ADMIN_KEY>`,
+    );
+  }
+}
+
+const shutdown = async () => {
+  bots.twitch?.stop();
+  await swarms.stopAll();
+  await app.close();
+  await db.close();
+  process.exit(0);
+};
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);

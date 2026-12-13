@@ -1,0 +1,37 @@
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+
+/**
+ * Encrypts platform tokens before they are stored, so a database leak alone
+ * does not expose anyone's Twitch, YouTube or Streamlabs account.
+ */
+export class Secrets {
+  private readonly key: Buffer;
+
+  /** `encryptionKey` is any string; it is stretched to a 256-bit key. */
+  constructor(encryptionKey: string) {
+    this.key = createHash("sha256").update(encryptionKey).digest();
+  }
+
+  encrypt(value: unknown): string {
+    const iv = randomBytes(12);
+    const cipher = createCipheriv("aes-256-gcm", this.key, iv);
+    const data = Buffer.concat([cipher.update(JSON.stringify(value), "utf8"), cipher.final()]);
+    return [iv, cipher.getAuthTag(), data].map((part) => part.toString("base64")).join(".");
+  }
+
+  decrypt<T>(sealed: string): T {
+    const [iv, tag, data] = sealed.split(".").map((part) => Buffer.from(part, "base64"));
+    const decipher = createDecipheriv("aes-256-gcm", this.key, iv!);
+    decipher.setAuthTag(tag!);
+    return JSON.parse(Buffer.concat([decipher.update(data!), decipher.final()]).toString("utf8")) as T;
+  }
+}
+
+export function newKey(): string {
+  return randomBytes(24).toString("base64url");
+}
+
+/** Keys are looked up by hash, so the lookup table never holds a usable key. */
+export function hashKey(key: string): string {
+  return createHash("sha256").update(key).digest("hex");
+}

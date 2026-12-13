@@ -1,0 +1,98 @@
+# ChatSwarm
+
+Let your viewers prompt your AI. Viewers donate, cheer, Super Chat or gift Kicks with `!swarm <idea>`, moderators approve it, and the streamer's own AI agent (Claude Code, Codex, anything that speaks MCP) builds it live.
+
+```
+donation with "!swarm ..."  →  safety check  →  moderator approves  →  AI agent builds it over MCP
+                                                                    →  glowing alert on stream
+```
+
+## Try it
+
+Requires Node 22+. No `.env`, database or accounts needed.
+
+```
+npm install
+npm run dev
+```
+
+Open http://localhost:3000 and click **Log in as a test streamer**. The dashboard walks you through the rest:
+
+1. **Channels** – connect Twitch, YouTube or Kick.
+2. **Donation tools** – connect Streamlabs or StreamElements.
+3. **Rules** – keyword, minimum amounts, chat bot.
+4. **Connect your AI** – paste the given message into Claude Code or Codex in your game project.
+5. **OBS** – add the overlay as a Browser Source and the queue as a Custom Browser Dock.
+6. **Try it** – send a free test prompt, approve it in the queue, watch the AI build it.
+
+Real platforms need their OAuth apps in `.env`; `.env.example` lists each one with its redirect URL.
+
+## The ChatSwarm bot
+
+One bot account talks in every streamer's Twitch chat. As the server owner, connect it once: open `/auth/twitch_bot?key=<ADMIN_KEY>` and log in with the bot's Twitch account. Locally, the server prints this link on start. Streamers should `/mod` the bot in their chat.
+
+Moderators and the broadcaster can use, in chat:
+
+```
+!approve 12   !skip 12   !undo 12   !pause   !resume
+```
+
+Viewers who type `!swarm` get a short explanation, at most once a minute.
+
+## How the code is organized
+
+Deep modules with small interfaces; platform details stay inside the file that talks to that platform.
+
+- `packages/core` – shared types and rules: donations, prompts, which status changes are allowed, and the shapes the API and web app share.
+- `apps/server` – the backend (Fastify):
+  - `queue.ts` – everything that happens to a prompt, plus pause, panic and undo. The only code that changes prompts.
+  - `swarms.ts` – runs one queue per streamer and rebuilds its connections when accounts or settings change.
+  - `accounts.ts` – streamers, settings, access keys, platform logins, donation tools and token refresh. Secrets are encrypted (`secrets.ts`).
+  - `oauth.ts` – one OAuth implementation; the differences between services are a table.
+  - `connectors/` – one file per donation source, each emitting the shared `Donation` type.
+  - `chat/` – the chat bot and the Twitch bot connection.
+  - `safety.ts`, `mcp.ts` – safety check and the endpoint for the streamer's AI.
+  - `http/` – pages, auth, dashboard API, live API and webhooks.
+  - `public/overlay.html` – the OBS overlay, kept as one plain page so it is light inside OBS.
+- `apps/web` – the React app (Vite): landing page, dashboard and queue. The server serves its build, so everything runs on one port.
+
+## Links and keys
+
+Each streamer has three secret links, shown in the dashboard and resettable in one click:
+
+| Link                      | Opens                    | Can                                     |
+| ------------------------- | ------------------------ | --------------------------------------- |
+| Queue (`/moderate?key=`)  | moderator page, OBS dock | approve, skip, undo, pause, panic       |
+| Overlay (`/overlay?key=`) | OBS overlay              | read only                               |
+| AI (`/mcp?key=`)          | MCP endpoint             | receive approved ideas, report progress |
+
+## Production
+
+### Render (free)
+
+1. Create a free Postgres database at [neon.tech](https://neon.tech) (region Frankfurt) and copy its connection string.
+2. In Render: New → Blueprint, pick this repo. `render.yaml` sets everything up and generates the secrets.
+3. Paste the Neon connection string as `DATABASE_URL`. Add OAuth credentials when you have them (see `.env.example`).
+4. Register `https://<your-app>.onrender.com/auth/<name>/callback` in each OAuth app.
+
+Free Render services sleep after 15 minutes without traffic. The OBS overlay and queue ping every few minutes, so ChatSwarm stays awake while a streamer has OBS open and wakes up (in about a minute) when they open it.
+
+### Docker
+
+```
+docker compose up
+```
+
+runs ChatSwarm with Postgres on any server. Set `PUBLIC_URL`, `SESSION_SECRET`, `ENCRYPTION_KEY` and `ADMIN_KEY`, and register `PUBLIC_URL/auth/<name>/callback` in each OAuth app. Kick webhooks go to `PUBLIC_URL/webhooks/kick`.
+
+## Checks
+
+```
+npm test
+npm run typecheck
+npm run format
+```
+
+## License
+
+ChatSwarm is open source under the [GNU AGPL v3](LICENSE). You can use, change and self-host it. If you run a changed version as a service for others, you must share your changes under the same license.

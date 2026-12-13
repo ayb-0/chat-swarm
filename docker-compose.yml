@@ -1,0 +1,23 @@
+# Runs ChatSwarm with a real Postgres database:  docker compose up
+services:
+  chatswarm:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://chatswarm:chatswarm@postgres:5432/chatswarm
+    ports:
+      - "3000:3000"
+    depends_on:
+      - postgres
+
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: chatswarm
+      POSTGRES_PASSWORD: chatswarm
+      POSTGRES_DB: chatswarm
+    volumes:
+      - postgres:/var/lib/postgresql/data
+
+volumes:
+  postgres:

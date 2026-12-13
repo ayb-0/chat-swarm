@@ -1,0 +1,42 @@
+import { createRoot } from "react-dom/client";
+import { api } from "../api";
+import { Channels, ConnectAI, DonationTools, Obs, Rules, Stats, TryIt } from "../dashboard/sections";
+import { useDashboard } from "../dashboard/use-dashboard";
+import { ToastProvider } from "../toast";
+import "../styles.css";
+
+/** The streamer's setup page: six steps from login to a first test prompt. */
+function DashboardPage() {
+  const { data, reload, setLinks } = useDashboard();
+  if (!data) return null;
+
+  const logout = async () => {
+    await api("POST", "/auth/logout");
+    location.href = "/";
+  };
+
+  return (
+    <main className="page">
+      <header className="page-header">
+        <h1>ChatSwarm · {data.streamer.displayName}</h1>
+        <button onClick={logout}>Log out</button>
+      </header>
+      <Channels data={data} reload={reload} />
+      <DonationTools data={data} reload={reload} />
+      <Rules data={data} reload={reload} />
+      <ConnectAI links={data.links} />
+      <Obs links={data.links} onReset={setLinks} />
+      <TryIt links={data.links} />
+      <Stats />
+      <p className="muted">
+        <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a>
+      </p>
+    </main>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(
+  <ToastProvider>
+    <DashboardPage />
+  </ToastProvider>,
+);

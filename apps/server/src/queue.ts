@@ -1,0 +1,263 @@
+import { EventEmitter } from "node:events";
+import { randomUUID } from "node:crypto";
+import {
+  canMove,
+  extractPrompt,
+  type Actor,
+  type Donation,
+  type Prompt,
+  type PromptStatus,
+  type SafetyVerdict,
+  type SwarmRules,
+} from "@chatswarm/core";
+import type { PromptStore } from "./prompt-store.js";
+
+export type SafetyCheck = (text: string) => Promise<SafetyVerdict>;
+
+export interface QueueOptions {
+  store: PromptStore;
+  safety: SafetyCheck;
+  /** Read on every donation, so settings changes apply immediately. */
+  settings: () => QueueSettings;
+  /** Called when saving to the store fails. The queue keeps working from memory. */
+  onError?: (error: unknown) => void;
+}
+
+export interface QueueSettings {
+  rules: SwarmRules;
+  /** Approve prompts that pass the safety check without waiting for a moderator. */
+  autoApprove: boolean;
+}
+
+/** Prompts kept in memory. Older finished ones stay in the store only. */
+const MEMORY_LIMIT = 300;
+
+/** Work for the AI: build a new idea, or revert one that was built earlier. */
+export interface AgentTask {
+  kind: "build" | "undo";
+  prompt: Prompt;
+}
+
+export type QueueChange = { type: "prompt"; prompt: Prompt } | { type: "paused"; paused: boolean };
+
+/**
+ * Everything that happens to a viewer prompt goes through this class: turning
+ * donations into prompts, the safety check, moderation, handing work to the AI,
+ * undo, and pausing. Callers never deal with status rules or duplicate donations.
+ *
+ * Works from an in-memory copy for speed and writes every change through to
+ * the store, so a restart picks up where it left off.
+ */
+export class PromptQueue {
+  private readonly prompts = new Map<string, Prompt>();
+  private readonly changes = new EventEmitter();
+  /** Saves per prompt are chained so an older state never overwrites a newer one. */
+  private readonly saving = new Map<string, Promise<void>>();
+  private paused = false;
+
+  private constructor(
+    private readonly options: QueueOptions,
+    private nextNumber: number,
+  ) {
+    this.changes.setMaxListeners(0);
+  }
+
+  static async open(options: QueueOptions): Promise<PromptQueue> {
+    const queue = new PromptQueue(options, (await options.store.lastNumber()) + 1);
+    for (const prompt of await options.store.loadRecent(MEMORY_LIMIT)) queue.prompts.set(prompt.id, prompt);
+    return queue;
+  }
+
+  /**
+   * Turns a donation into a prompt if it has the keyword and meets the minimum.
+   * Returns null for normal donations and for donations already seen.
+   */
+  async receive(donation: Donation): Promise<Prompt | null> {
+    const settings = this.options.settings();
+    const text = extractPrompt(donation, settings.rules);
+    if (!text) return null;
+    if (!(await this.options.store.markSeen(`${donation.source}:${donation.id}`))) return null;
+
+    const safety = await this.options.safety(text);
+    const prompt: Prompt = {
+      id: randomUUID(),
+      number: this.nextNumber++,
+      donation,
+      text,
+      safety,
+      status: "pending",
+      history: [{ status: "pending", by: { kind: "system" }, at: new Date() }],
+    };
+    this.prompts.set(prompt.id, prompt);
+    this.forgetOldest();
+    this.changed(prompt);
+
+    if (safety.level === "block") {
+      this.move(prompt, "skipped", { kind: "system" }, safety.reason);
+    } else if (safety.level === "ok" && settings.autoApprove) {
+      this.move(prompt, "approved", { kind: "system" });
+    }
+    return prompt;
+  }
+
+  approve(id: string, by: Actor): Prompt | undefined {
+    return this.moveById(id, "approved", by);
+  }
+
+  skip(id: string, by: Actor, note?: string): Prompt | undefined {
+    return this.moveById(id, "skipped", by, note);
+  }
+
+  /** Asks the AI to take a finished prompt back out of the game. */
+  undo(id: string, by: Actor): Prompt | undefined {
+    return this.moveById(id, "undo_requested", by);
+  }
+
+  /**
+   * Progress reported by the AI. "failed" during an undo means the change is
+   * still in the game, so the prompt goes back to "done".
+   */
+  report(id: string, status: "building" | "done" | "failed" | "undone", note?: string): Prompt | undefined {
+    const prompt = this.prompts.get(id);
+    if (!prompt) return undefined;
+    const to = prompt.status === "undoing" && status === "failed" ? "done" : status;
+    return this.move(prompt, to, { kind: "agent" }, note);
+  }
+
+  /** While paused, nothing new is handed to the AI. Prompts keep coming in. */
+  setPaused(paused: boolean): void {
+    if (this.paused === paused) return;
+    this.paused = paused;
+    this.emit({ type: "paused", paused });
+  }
+
+  isPaused(): boolean {
+    return this.paused;
+  }
+
+  /**
+   * Emergency stop: pauses and skips everything not yet handed to the AI.
+   * An AI that is building right now keeps going until the streamer stops it.
+   */
+  panic(by: Actor): void {
+    this.setPaused(true);
+    for (const prompt of this.prompts.values()) {
+      if (prompt.status === "pending" || prompt.status === "approved") {
+        this.move(prompt, "skipped", by, "Panic button");
+      }
+    }
+  }
+
+  /**
+   * Hands the next piece of work to the AI, waiting up to `timeoutMs` for one.
+   * Undo requests go first, then approved prompts, oldest first. Returns null
+   * if nothing arrived in time, so callers can simply ask again.
+   */
+  async takeNext(timeoutMs: number, signal?: AbortSignal): Promise<AgentTask | null> {
+    const deadline = Date.now() + timeoutMs;
+    while (!signal?.aborted) {
+      const task = this.paused ? null : this.claimTask();
+      if (task) return task;
+
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) return null;
+      await this.waitForChange(remaining, signal);
+    }
+    return null;
+  }
+
+  get(id: string): Prompt | undefined {
+    return this.prompts.get(id);
+  }
+
+  findByNumber(number: number): Prompt | undefined {
+    for (const prompt of this.prompts.values()) {
+      if (prompt.number === number) return prompt;
+    }
+    return undefined;
+  }
+
+  /** All prompts, newest first. */
+  list(): Prompt[] {
+    return [...this.prompts.values()].reverse();
+  }
+
+  /** Calls `listener` on every change. Returns an unsubscribe function. */
+  onChange(listener: (change: QueueChange) => void): () => void {
+    this.changes.on("change", listener);
+    return () => this.changes.off("change", listener);
+  }
+
+  private claimTask(): AgentTask | null {
+    const undo = this.oldestWithStatus("undo_requested");
+    if (undo) return { kind: "undo", prompt: this.move(undo, "undoing", { kind: "system" }) };
+
+    const build = this.oldestWithStatus("approved");
+    if (build) return { kind: "build", prompt: this.move(build, "delivered", { kind: "system" }) };
+
+    return null;
+  }
+
+  private moveById(id: string, to: PromptStatus, by: Actor, note?: string): Prompt | undefined {
+    const prompt = this.prompts.get(id);
+    return prompt && this.move(prompt, to, by, note);
+  }
+
+  /** Disallowed moves are ignored and return the prompt unchanged. */
+  private move(prompt: Prompt, to: PromptStatus, by: Actor, note?: string): Prompt {
+    if (!canMove(prompt.status, to)) return prompt;
+    prompt.status = to;
+    prompt.history.push({ status: to, by, at: new Date(), ...(note ? { note } : {}) });
+    this.changed(prompt);
+    return prompt;
+  }
+
+  private changed(prompt: Prompt): void {
+    const snapshot = structuredClone(prompt);
+    const previous = this.saving.get(prompt.id) ?? Promise.resolve();
+    const next = previous
+      .then(() => this.options.store.save(snapshot))
+      .catch((error: unknown) => this.options.onError?.(error))
+      .finally(() => {
+        if (this.saving.get(prompt.id) === next) this.saving.delete(prompt.id);
+      });
+    this.saving.set(prompt.id, next);
+    this.emit({ type: "prompt", prompt });
+  }
+
+  /** Keeps memory bounded on long-running servers. Only drops finished prompts. */
+  private forgetOldest(): void {
+    if (this.prompts.size <= MEMORY_LIMIT) return;
+    for (const [id, prompt] of this.prompts) {
+      if (["done", "failed", "skipped", "undone"].includes(prompt.status)) {
+        this.prompts.delete(id);
+        return;
+      }
+    }
+  }
+
+  private oldestWithStatus(status: PromptStatus): Prompt | undefined {
+    for (const prompt of this.prompts.values()) {
+      if (prompt.status === status) return prompt;
+    }
+    return undefined;
+  }
+
+  private emit(change: QueueChange): void {
+    this.changes.emit("change", change);
+  }
+
+  private waitForChange(timeoutMs: number, signal?: AbortSignal): Promise<void> {
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        this.changes.off("change", done);
+        signal?.removeEventListener("abort", done);
+        resolve();
+      };
+      const timer = setTimeout(done, timeoutMs);
+      this.changes.on("change", done);
+      signal?.addEventListener("abort", done);
+    });
+  }
+}

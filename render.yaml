@@ -1,0 +1,43 @@
+# Render Blueprint: New → Blueprint in the Render dashboard, then pick this repo.
+services:
+  - type: web
+    name: chatswarm
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      # Generated once by Render. Never change ENCRYPTION_KEY: stored tokens would become unreadable.
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ENCRYPTION_KEY
+        generateValue: true
+      - key: ADMIN_KEY
+        generateValue: true
+      # Free Postgres from neon.tech. Render's own free database is deleted after 30 days.
+      - key: DATABASE_URL
+        sync: false
+      # Optional: an AI safety check on every prompt (costs a little per prompt). Without it, basic rules only.
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      # Shown on /privacy and /terms.
+      - key: CONTACT_EMAIL
+        sync: false
+      - key: TWITCH_CLIENT_ID
+        sync: false
+      - key: TWITCH_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: KICK_CLIENT_ID
+        sync: false
+      - key: KICK_CLIENT_SECRET
+        sync: false

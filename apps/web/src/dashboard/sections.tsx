@@ -1,0 +1,354 @@
+import { useEffect, useState, type FormEvent } from "react";
+import type { Platform, PromptStats, StreamerLinks, StreamerSettings } from "@chatswarm/core";
+import { api } from "../api";
+import { useAction } from "../toast";
+import { Card, ConnectionRow, CopyField } from "./parts";
+import type { Dashboard } from "./use-dashboard";
+
+interface SectionProps {
+  data: Dashboard;
+  reload: () => Promise<void>;
+}
+
+const PLATFORM_NAMES: Record<Platform, string> = { twitch: "Twitch", youtube: "YouTube", kick: "Kick" };
+const CURRENCIES = ["USD", "EUR", "GBP", "BITS", "KICKS"];
+
+export function Channels({ data, reload }: SectionProps) {
+  const run = useAction();
+  const { streamer, features } = data;
+  const platforms = (Object.keys(PLATFORM_NAMES) as Platform[]).filter((p) => features.logins[p]);
+  // Bots on the platforms this streamer connected.
+  const botsInChat = streamer.platforms.flatMap(({ platform }) => {
+    const bot = features.bots[platform];
+    return bot ? [{ platform, bot }] : [];
+  });
+
+  const disconnect = (platform: Platform) =>
+    confirm(`Disconnect ${PLATFORM_NAMES[platform]}?`) &&
+    run(async () => (await api("DELETE", `/api/platforms/${platform}`), reload()));
+
+  return (
+    <Card step={1} title="Your channels" hint="Bits, Super Chats and Kicks come in from here.">
+      {platforms.length === 0 && <p className="muted">No platform logins are set up on this server yet.</p>}
+      {platforms.map((platform) => {
+        const account = streamer.platforms.find((p) => p.platform === platform);
+        return (
+          <ConnectionRow
+            key={platform}
+            name={PLATFORM_NAMES[platform]}
+            status={account && `Connected as ${account.displayName}`}
+            action={
+              account ? (
+                <button onClick={() => disconnect(platform)}>Disconnect</button>
+              ) : (
+                <a className="button" href={`/auth/${platform}`}>
+                  Connect
+                </a>
+              )
+            }
+          />
+        );
+      })}
+      {botsInChat.length > 0 && streamer.settings.chatBot && (
+        <p className="hint" style={{ marginTop: 12 }}>
+          The ChatSwarm bot talks in your chat as{" "}
+          {botsInChat.map(({ platform, bot }, index) => (
+            <span key={platform}>
+              {index > 0 && ", "}
+              <b>{bot}</b> on {PLATFORM_NAMES[platform]}
+            </span>
+          ))}
+          . Make it a moderator in your chat (<code>/mod {botsInChat[0]!.bot}</code> on Twitch and Kick) so it isn't slowed down.
+        </p>
+      )}
+    </Card>
+  );
+}
+
+export function DonationTools({ data, reload }: SectionProps) {
+  const run = useAction();
+  const { streamer, features } = data;
+  const [jwt, setJwt] = useState("");
+  const [pasting, setPasting] = useState(false);
+  const connected = (tool: string) => streamer.donationTools.some((t) => t === tool);
+
+  const disconnect = (tool: string) =>
+    confirm("Disconnect?") && run(async () => (await api("DELETE", `/api/tools/${tool}`), reload()));
+  const saveJwt = () =>
+    run(async () => {
+      await api("PUT", "/api/tools/streamelements", { jwt });
+      setPasting(false);
+      setJwt("");
+      await reload();
+    }, "StreamElements connected");
+
+  return (
+    <Card
+      step={2}
+      title="Donation tools"
+      hint={
+        <>
+          Tips with <code>{streamer.settings.rules.keyword}</code> become prompts too. Their normal alerts keep working.
+        </>
+      }
+    >
+      {features.streamlabs && (
+        <ConnectionRow
+          name="Streamlabs"
+          status={connected("streamlabs") ? "Connected" : undefined}
+          action={
+            connected("streamlabs") ? (
+              <button onClick={() => disconnect("streamlabs")}>Disconnect</button>
+            ) : (
+              <a className="button" href="/auth/streamlabs">
+                Connect
+              </a>
+            )
+          }
+        />
+      )}
+      <ConnectionRow
+        name="StreamElements"
+        status={connected("streamelements") ? "Connected" : undefined}
+        action={
+          connected("streamelements") ? (
+            <button onClick={() => disconnect("streamelements")}>Disconnect</button>
+          ) : features.streamelementsOAuth ? (
+            <a className="button" href="/auth/streamelements">
+              Connect
+            </a>
+          ) : (
+            <button onClick={() => setPasting(!pasting)}>Connect</button>
+          )
+        }
+      />
+      {pasting && (
+        <div style={{ marginTop: 8 }}>
+          <ol className="hint" style={{ paddingLeft: 18 }}>
+            <li>
+              Open your{" "}
+              <a href="https://streamelements.com/dashboard/account/channels" target="_blank" rel="noreferrer">
+                StreamElements channels page
+              </a>
+              .
+            </li>
+            <li>Click "Show secrets" and copy the JWT token.</li>
+            <li>Paste it here. Keep it private: it gives access to your StreamElements account.</li>
+          </ol>
+          <div className="copy">
+            <input type="password" value={jwt} onChange={(e) => setJwt(e.target.value)} placeholder="JWT token" />
+            <button className="primary" onClick={saveJwt} disabled={jwt.trim().length < 20}>
+              Save
+            </button>
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+export function Rules({ data, reload }: SectionProps) {
+  const run = useAction();
+  const [settings, setSettings] = useState<StreamerSettings>(data.streamer.settings);
+  const rules = settings.rules;
+
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    void run(async () => (await api("PUT", "/api/settings", settings), reload()), "Saved");
+  };
+
+  return (
+    <Card step={3} title="Rules" hint="The defaults are fine to start with.">
+      <form onSubmit={save}>
+        <label className="field">
+          Keyword{" "}
+          <input
+            type="text"
+            size={12}
+            value={rules.keyword}
+            onChange={(e) => setSettings({ ...settings, rules: { ...rules, keyword: e.target.value.trim() } })}
+          />
+        </label>
+        <p className="hint">Minimum per prompt. Donations below it stay normal donations.</p>
+        <div className="grid">
+          {CURRENCIES.map((currency) => (
+            <label key={currency}>
+              {currency}
+              <input
+                type="number"
+                min={0}
+                value={rules.minimums[currency] ?? 0}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    rules: { ...rules, minimums: { ...rules.minimums, [currency]: Number(e.target.value) || 0 } },
+                  })
+                }
+              />
+            </label>
+          ))}
+        </div>
+        <label className="field">
+          <input
+            type="checkbox"
+            checked={settings.chatBot}
+            onChange={(e) => setSettings({ ...settings, chatBot: e.target.checked })}
+          />{" "}
+          Chat bot: post prompt updates in chat and take mod commands
+        </label>
+        <label className="field">
+          <input
+            type="checkbox"
+            checked={settings.autoApprove}
+            onChange={(e) => setSettings({ ...settings, autoApprove: e.target.checked })}
+          />{" "}
+          Approve prompts automatically when the safety check finds nothing (not recommended)
+        </label>
+        <button className="primary" type="submit">
+          Save rules
+        </button>
+      </form>
+    </Card>
+  );
+}
+
+const START_MESSAGE = "Keep taking viewer ideas from chatswarm and build them, following its instructions, until I say stop.";
+
+/** Setup differs per AI tool; each tab is the shortest path for that tool. */
+const AI_TOOLS = {
+  "Claude Code": (mcp: string) => [
+    { text: "In your game's project folder, run:", copy: `claude mcp add --transport http chatswarm "${mcp}"` },
+    { text: "Start claude in that folder and send:", copy: START_MESSAGE },
+  ],
+  Codex: (mcp: string) => [
+    { text: "Run:", copy: `codex mcp add chatswarm --url "${mcp}"` },
+    { text: "Start codex in your game's project folder and send:", copy: START_MESSAGE },
+  ],
+  "Claude app": (mcp: string) => [
+    { text: "Go to Customize › Connectors › Add custom connector. Name it ChatSwarm and paste this URL:", copy: mcp },
+    { text: "Open a chat that can edit your game's project folder and send:", copy: START_MESSAGE },
+  ],
+};
+type AiTool = keyof typeof AI_TOOLS;
+
+export function ConnectAI({ links }: { links: StreamerLinks }) {
+  const [tool, setTool] = useState<AiTool>("Claude Code");
+  return (
+    <Card step={4} title="Connect your AI" hint="Your AI picks up approved ideas and builds them. Pick the one you use:">
+      <div className="tabs">
+        {(Object.keys(AI_TOOLS) as AiTool[]).map((name) => (
+          <button key={name} className={name === tool ? "primary" : ""} onClick={() => setTool(name)}>
+            {name}
+          </button>
+        ))}
+      </div>
+      {AI_TOOLS[tool](links.mcp).map(({ text, copy }, index) => (
+        <div key={index}>
+          <p className="hint">
+            {index + 1}. {text}
+          </p>
+          <CopyField value={copy} />
+        </div>
+      ))}
+      <p className="muted">Anyone with this link receives your approved ideas. If it leaks, reset your links below.</p>
+    </Card>
+  );
+}
+
+export function Obs({ links, onReset }: { links: StreamerLinks; onReset: (links: StreamerLinks) => void }) {
+  const run = useAction();
+  const reset = () =>
+    confirm("Reset all links? Your AI, OBS overlay, OBS dock and mods need the new links after.") &&
+    run(async () => onReset((await api<{ links: StreamerLinks }>("POST", "/api/keys/reset")).links), "New links created");
+
+  return (
+    <Card step={5} title="Add to OBS">
+      <p className="hint">
+        Overlay: add a Browser Source with this URL at 1920×1080. It is read-only, so showing it by accident is harmless. Your
+        normal tip alert still plays when a tip arrives; ChatSwarm's glowing alert plays later, when the idea is approved. With
+        auto-approve on they can overlap, so give them different spots on screen.
+      </p>
+      <CopyField value={links.overlay} />
+      <p className="hint">
+        Queue: in OBS go to Docks › Custom Browser Docks and add this URL. Share it with your mods too: it lets them approve and
+        skip.
+      </p>
+      <CopyField value={links.dock} />
+      <button onClick={reset}>Reset all links</button> <span className="muted">Use this if a link leaked.</span>
+    </Card>
+  );
+}
+
+export function TryIt({ links }: { links: StreamerLinks }) {
+  const run = useAction();
+  const [text, setText] = useState("add a big flashing ChatSwarm sign");
+  const send = () => run(() => api("POST", "/api/test-prompt", { text }), "Test prompt sent. Approve it in your queue.");
+
+  return (
+    <Card
+      step={6}
+      title="Try it"
+      hint="Sends a free test prompt through the whole chain. Approve it in your queue and watch your AI and overlay."
+    >
+      <div className="copy">
+        <input type="text" value={text} onChange={(e) => setText(e.target.value)} />
+        <button className="primary" onClick={send} disabled={!text.trim()}>
+          Send test prompt
+        </button>
+      </div>
+      <a className="button" href={links.dock} target="_blank" rel="noreferrer">
+        Open your queue
+      </a>
+    </Card>
+  );
+}
+
+export function Stats() {
+  const [stats, setStats] = useState<PromptStats | null>(null);
+  const [locked, setLocked] = useState(false);
+
+  useEffect(() => {
+    api<PromptStats>("GET", "/api/stats").then(setStats, () => setLocked(true));
+  }, []);
+
+  if (locked) {
+    return (
+      <Card
+        title="Stats"
+        hint="See how many prompts came in, what got built and how much money came in through prompts. Part of Pro."
+      >
+        {null}
+      </Card>
+    );
+  }
+  if (!stats) return null;
+
+  return (
+    <Card title="Stats" hint="Last 30 days, without test prompts.">
+      <div className="grid" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
+        <Stat label="Prompts" value={stats.prompts} />
+        <Stat label="Built" value={stats.built} />
+        <Stat label="Skipped" value={stats.skipped} />
+      </div>
+      {stats.money.length > 0 && (
+        <p className="hint" style={{ margin: "8px 0" }}>
+          Through prompts: {stats.money.map(({ currency, amount }) => `${amount} ${currency}`).join(" · ")}
+        </p>
+      )}
+      {stats.topViewers.length > 0 && (
+        <p className="hint" style={{ margin: 0 }}>
+          Top viewers: {stats.topViewers.map(({ viewer, prompts }) => `${viewer} (${prompts})`).join(", ")}
+        </p>
+      )}
+    </Card>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: number }) {
+  return (
+    <div>
+      <div style={{ fontSize: 24, fontWeight: 600 }}>{value}</div>
+      <div className="muted">{label}</div>
+    </div>
+  );
+}

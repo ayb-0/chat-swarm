@@ -1,0 +1,47 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Donation } from "@chatswarm/core";
+import { streamlabsConnector } from "../src/connectors/streamlabs.js";
+
+/** Stands in for the Streamlabs socket so tests can play server messages. */
+class FakeSocket extends EventTarget {
+  static last: FakeSocket;
+  readonly sent: string[] = [];
+  readonly url: string;
+  constructor(url: string | URL) {
+    super();
+    this.url = String(url);
+    FakeSocket.last = this;
+  }
+  send(data: string) {
+    this.sent.push(data);
+  }
+  close() {}
+  receive(data: string) {
+    this.dispatchEvent(Object.assign(new Event("message"), { data }));
+  }
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("Streamlabs connector", () => {
+  it("turns Streamlabs tips into donations and ignores relayed Twitch events", async () => {
+    vi.stubGlobal("WebSocket", FakeSocket);
+    const donations: Donation[] = [];
+    const connector = streamlabsConnector("socket-token");
+    await connector.start((donation) => donations.push(donation));
+
+    const socket = FakeSocket.last;
+    expect(socket.url).toContain("token=socket-token");
+    socket.receive('0{"pingInterval":25000}');
+    socket.receive("40");
+    socket.receive(
+      `42${JSON.stringify(["event", { type: "donation", message: [{ _id: "t1", name: "ThomasX72", amount: "15.00", currency: "usd", message: "!swarm lava" }] }])}`,
+    );
+    socket.receive(`42${JSON.stringify(["event", { type: "bits", for: "twitch_account", message: [] }])}`);
+
+    expect(donations).toEqual([
+      expect.objectContaining({ id: "t1", viewer: "ThomasX72", money: { amount: 15, currency: "USD" }, message: "!swarm lava" }),
+    ]);
+    await connector.stop();
+  });
+});

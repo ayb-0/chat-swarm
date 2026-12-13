@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_RULES, type Donation } from "@chatswarm/core";
+import { ChatBot } from "../src/chat/bot.js";
+import type { ChatChannel, ChatMessage } from "../src/chat/channel.js";
+import { memoryPromptStore } from "../src/prompt-store.js";
+import { PromptQueue } from "../src/queue.js";
+
+/** A chat that records what the bot says and lets tests type messages. */
+function fakeChat() {
+  const said: string[] = [];
+  let deliver: (message: ChatMessage) => void = () => {};
+  const channel: ChatChannel = {
+    name: "fake",
+    async connect(onMessage) {
+      deliver = onMessage;
+    },
+    async say(text) {
+      said.push(text);
+    },
+    async disconnect() {},
+  };
+  return { channel, said, type: (message: ChatMessage) => deliver(message) };
+}
+
+let count = 0;
+function donation(message: string): Donation {
+  return {
+    id: String(++count),
+    source: "streamlabs",
+    viewer: "ThomasX72",
+    money: { amount: 10, currency: "USD" },
+    message,
+    receivedAt: new Date(),
+  };
+}
+
+async function setup() {
+  const queue = await PromptQueue.open({
+    store: memoryPromptStore(),
+    safety: async () => ({ level: "ok" }),
+    settings: () => ({ rules: DEFAULT_RULES, autoApprove: false }),
+  });
+  const chat = fakeChat();
+  await new ChatBot(queue, [chat.channel], "!swarm").start();
+  return { queue, chat };
+}
+
+describe("ChatBot", () => {
+  it("announces new prompts with the moderator commands", async () => {
+    const { queue, chat } = await setup();
+    await queue.receive(donation("!swarm make the floor lava"));
+    expect(chat.said.at(-1)).toContain('#1 from @ThomasX72: "make the floor lava"');
+    expect(chat.said.at(-1)).toContain("!approve 1");
+  });
+
+  it("lets moderators approve from chat", async () => {
+    const { queue, chat } = await setup();
+    const prompt = await queue.receive(donation("!swarm lava"));
+    chat.type({ user: "mod", isModerator: true, text: "!approve 1" });
+    expect(queue.get(prompt!.id)?.status).toBe("approved");
+  });
+
+  it("answers moderator typos instead of staying silent", async () => {
+    const { queue, chat } = await setup();
+    await queue.receive(donation("!swarm lava"));
+    chat.type({ user: "mod", isModerator: true, text: "!approve 33" });
+    expect(chat.said.at(-1)).toBe("No prompt #33.");
+    chat.type({ user: "mod", isModerator: true, text: "!skip" });
+    expect(chat.said.at(-1)).toBe("Add a number, like !skip 3.");
+  });
+
+  it("ignores moderator commands from viewers", async () => {
+    const { queue, chat } = await setup();
+    const prompt = await queue.receive(donation("!swarm lava"));
+    chat.type({ user: "viewer", isModerator: false, text: "!approve 1" });
+    expect(queue.get(prompt!.id)?.status).toBe("pending");
+  });
+
+  it("explains !swarm to viewers, at most once a minute", async () => {
+    const { chat } = await setup();
+    chat.type({ user: "viewer", isModerator: false, text: "!swarm" });
+    chat.type({ user: "viewer2", isModerator: false, text: "!swarm" });
+    expect(chat.said.filter((line) => line.includes("Donate, cheer or Super Chat"))).toHaveLength(1);
+  });
+
+  it("pauses and resumes from chat", async () => {
+    const { queue, chat } = await setup();
+    chat.type({ user: "mod", isModerator: true, text: "!pause" });
+    expect(queue.isPaused()).toBe(true);
+    expect(chat.said.at(-1)).toBe("Swarm paused.");
+    chat.type({ user: "mod", isModerator: true, text: "!resume" });
+    expect(queue.isPaused()).toBe(false);
+  });
+});

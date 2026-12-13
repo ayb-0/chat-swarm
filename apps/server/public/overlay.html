@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" href="data:," />
+    <title>ChatSwarm overlay</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: transparent;
+        overflow: hidden;
+      }
+      body {
+        font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+        color: #fff;
+        width: 100vw;
+        height: 100vh;
+      }
+
+      .alert {
+        position: absolute;
+        top: 48px;
+        left: 50%;
+        width: min(720px, 90vw);
+        transform: translate(-50%, -20px);
+        opacity: 0;
+        transition:
+          opacity 400ms ease,
+          transform 400ms ease;
+        padding: 3px;
+        border-radius: 18px;
+        background: linear-gradient(120deg, #7c3aed, #22d3ee, #f472b6, #7c3aed);
+        background-size: 300% 300%;
+        animation: shimmer 4s linear infinite;
+        box-shadow:
+          0 0 32px rgba(124, 58, 237, 0.7),
+          0 0 80px rgba(34, 211, 238, 0.35);
+      }
+      .alert.visible {
+        opacity: 1;
+        transform: translate(-50%, 0);
+      }
+      .alert-inner {
+        background: rgba(12, 10, 24, 0.92);
+        border-radius: 15px;
+        padding: 20px 26px;
+      }
+      .alert-title {
+        font-size: 26px;
+        font-weight: 700;
+        letter-spacing: 0.2px;
+      }
+      .alert-title .amount {
+        color: #22d3ee;
+        margin-left: 8px;
+      }
+      .alert-idea {
+        margin-top: 8px;
+        font-size: 22px;
+        line-height: 1.35;
+        color: #e9e5ff;
+      }
+      .alert-label {
+        margin-top: 12px;
+        font-size: 13px;
+        text-transform: uppercase;
+        letter-spacing: 2px;
+        color: #a78bfa;
+      }
+
+      .status {
+        position: absolute;
+        bottom: 32px;
+        left: 32px;
+        max-width: 60vw;
+        padding: 10px 16px;
+        border-radius: 12px;
+        font-size: 18px;
+        background: rgba(12, 10, 24, 0.85);
+        border: 1px solid rgba(167, 139, 250, 0.6);
+        box-shadow: 0 0 18px rgba(124, 58, 237, 0.45);
+        opacity: 0;
+        transition: opacity 300ms ease;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .status.visible {
+        opacity: 1;
+      }
+      .dot {
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: #22d3ee;
+        margin-right: 10px;
+        animation: pulse 1.2s ease-in-out infinite;
+      }
+
+      @keyframes shimmer {
+        0% {
+          background-position: 0% 50%;
+        }
+        100% {
+          background-position: 300% 50%;
+        }
+      }
+      @keyframes pulse {
+        50% {
+          opacity: 0.3;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="alert" id="alert">
+      <div class="alert-inner">
+        <div class="alert-title">
+          <span id="alert-viewer"></span> joined the swarm<span class="amount" id="alert-amount"></span>
+        </div>
+        <div class="alert-idea" id="alert-idea"></div>
+        <div class="alert-label">ChatSwarm</div>
+      </div>
+    </div>
+    <div class="status" id="status"></div>
+
+    <script>
+      // Shows a glowing alert when a viewer's idea is approved, and a small
+      // status line while the AI builds it. Read-only: uses the overlay key.
+      const ALERT_MS = 9000;
+      const key = new URLSearchParams(location.search).get("key") ?? "";
+      const alertEl = document.getElementById("alert");
+      const statusEl = document.getElementById("status");
+      const alerts = [];
+      const lastStatus = new Map();
+      let showingAlert = false;
+      let statusTimer;
+
+      function connect() {
+        const socket = new WebSocket(`${location.origin.replace("http", "ws")}/live?key=${encodeURIComponent(key)}`);
+        // A message every few minutes keeps idle connections, and hosts that sleep when idle, awake.
+        const ping = setInterval(() => socket.readyState === WebSocket.OPEN && socket.send("ping"), 240_000);
+        socket.onclose = () => {
+          clearInterval(ping);
+          setTimeout(connect, 2000);
+        };
+        socket.onmessage = (message) => {
+          const data = JSON.parse(message.data);
+          if (data.type === "snapshot") {
+            data.prompts.forEach((p) => lastStatus.set(p.id, p.status));
+          }
+          if (data.type === "prompt") onPrompt(data.prompt);
+        };
+      }
+
+      function onPrompt(prompt) {
+        if (lastStatus.get(prompt.id) === prompt.status) return;
+        lastStatus.set(prompt.id, prompt.status);
+
+        if (prompt.status === "approved") {
+          alerts.push(prompt);
+          showNextAlert();
+        }
+        if (prompt.status === "building")
+          showStatus(`<span class="dot"></span>Building #${prompt.number}: ${escape(prompt.text)}`);
+        if (prompt.status === "done") showStatus(`✓ #${prompt.number} is in the game`, 6000);
+        if (prompt.status === "failed") showStatus(`✗ Could not build #${prompt.number}`, 6000);
+        if (prompt.status === "undone") showStatus(`↺ #${prompt.number} was taken out`, 6000);
+      }
+
+      function showNextAlert() {
+        if (showingAlert || alerts.length === 0) return;
+        const prompt = alerts.shift();
+        const { viewer, money } = prompt.donation;
+        document.getElementById("alert-viewer").textContent = viewer;
+        document.getElementById("alert-amount").textContent = formatMoney(money);
+        document.getElementById("alert-idea").textContent = prompt.text;
+
+        showingAlert = true;
+        alertEl.classList.add("visible");
+        setTimeout(() => {
+          alertEl.classList.remove("visible");
+          setTimeout(() => {
+            showingAlert = false;
+            showNextAlert();
+          }, 600);
+        }, ALERT_MS);
+      }
+
+      function showStatus(html, hideAfterMs) {
+        clearTimeout(statusTimer);
+        statusEl.innerHTML = html;
+        statusEl.classList.add("visible");
+        if (hideAfterMs) statusTimer = setTimeout(() => statusEl.classList.remove("visible"), hideAfterMs);
+      }
+
+      function formatMoney({ amount, currency }) {
+        if (currency === "BITS") return `${amount} bits`;
+        if (currency === "KICKS") return `${amount} Kicks`;
+        if (currency === "TEST") return "(test)";
+        try {
+          return new Intl.NumberFormat("en", { style: "currency", currency }).format(amount);
+        } catch {
+          return `${amount} ${currency}`;
+        }
+      }
+
+      function escape(text) {
+        const div = document.createElement("div");
+        div.textContent = text;
+        return div.innerHTML;
+      }
+
+      connect();
+    </script>
+  </body>
+</html>

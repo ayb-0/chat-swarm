@@ -1,0 +1,160 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_RULES, type Donation, type SafetyVerdict } from "@chatswarm/core";
+import { memoryPromptStore } from "../src/prompt-store.js";
+import { PromptQueue } from "../src/queue.js";
+
+const moderator = { kind: "moderator", name: "mod" } as const;
+
+function createQueue(verdict: SafetyVerdict = { level: "ok" }, autoApprove = false, store = memoryPromptStore()) {
+  return PromptQueue.open({
+    store,
+    safety: async () => verdict,
+    settings: () => ({ rules: DEFAULT_RULES, autoApprove }),
+  });
+}
+
+let donationCount = 0;
+function donation(message: string, overrides: Partial<Donation> = {}): Donation {
+  return {
+    id: String(++donationCount),
+    source: "streamlabs",
+    viewer: "ThomasX72",
+    money: { amount: 10, currency: "USD" },
+    message,
+    receivedAt: new Date(),
+    ...overrides,
+  };
+}
+
+describe("PromptQueue", () => {
+  it("creates a pending prompt from a !swarm donation", async () => {
+    const queue = await createQueue();
+    const prompt = await queue.receive(donation("!swarm make the floor lava"));
+    expect(prompt).toMatchObject({ number: 1, text: "make the floor lava", status: "pending" });
+  });
+
+  it("ignores normal donations and duplicate deliveries", async () => {
+    const queue = await createQueue();
+    expect(await queue.receive(donation("great stream"))).toBeNull();
+
+    const same = donation("!swarm add cars");
+    expect(await queue.receive(same)).not.toBeNull();
+    expect(await queue.receive(same)).toBeNull();
+  });
+
+  it("skips prompts the safety check blocks", async () => {
+    const queue = await createQueue({ level: "block", reason: "secrets" });
+    const prompt = await queue.receive(donation("!swarm x"));
+    expect(prompt?.status).toBe("skipped");
+  });
+
+  it("auto-approves only prompts without warnings", async () => {
+    const clean = await createQueue({ level: "ok" }, true);
+    const flagged = await createQueue({ level: "warn" }, true);
+    expect((await clean.receive(donation("!swarm a")))?.status).toBe("approved");
+    expect((await flagged.receive(donation("!swarm b")))?.status).toBe("pending");
+  });
+
+  it("hands approved prompts to the AI oldest first", async () => {
+    const queue = await createQueue();
+    const first = await queue.receive(donation("!swarm first"));
+    const second = await queue.receive(donation("!swarm second"));
+    queue.approve(second!.id, moderator);
+    queue.approve(first!.id, moderator);
+
+    expect((await queue.takeNext(10))?.prompt.text).toBe("first");
+    expect((await queue.takeNext(10))?.prompt.text).toBe("second");
+    expect(await queue.takeNext(10)).toBeNull();
+  });
+
+  it("wakes a waiting AI as soon as a prompt is approved", async () => {
+    const queue = await createQueue();
+    const prompt = await queue.receive(donation("!swarm lava"));
+    const waiting = queue.takeNext(5000);
+    setTimeout(() => queue.approve(prompt!.id, moderator), 20);
+
+    const task = await waiting;
+    expect(task).toMatchObject({ kind: "build", prompt: { status: "delivered" } });
+  });
+
+  it("ignores moves that are not allowed instead of failing", async () => {
+    const queue = await createQueue();
+    const prompt = await queue.receive(donation("!swarm lava"));
+    queue.skip(prompt!.id, moderator);
+    queue.approve(prompt!.id, moderator);
+    expect(queue.get(prompt!.id)?.status).toBe("skipped");
+    expect(queue.get(prompt!.id)?.history.map((change) => change.status)).toEqual(["pending", "skipped"]);
+  });
+
+  it("records progress reported by the AI", async () => {
+    const queue = await createQueue({ level: "ok" }, true);
+    await queue.receive(donation("!swarm lava"));
+    const task = await queue.takeNext(10);
+    queue.report(task!.prompt.id, "building");
+    queue.report(task!.prompt.id, "done", "floor is lava now");
+    expect(queue.get(task!.prompt.id)?.status).toBe("done");
+  });
+
+  it("hands undo requests to the AI before new prompts", async () => {
+    const queue = await createQueue({ level: "ok" }, true);
+    const built = await queue.receive(donation("!swarm lava"));
+    await queue.takeNext(10);
+    queue.report(built!.id, "done");
+
+    await queue.receive(donation("!swarm cars"));
+    queue.undo(built!.id, moderator);
+
+    expect(await queue.takeNext(10)).toMatchObject({ kind: "undo", prompt: { id: built!.id, status: "undoing" } });
+    queue.report(built!.id, "undone");
+    expect(queue.get(built!.id)?.status).toBe("undone");
+    expect((await queue.takeNext(10))?.prompt.text).toBe("cars");
+  });
+
+  it("keeps a prompt in the game when the AI cannot undo it", async () => {
+    const queue = await createQueue({ level: "ok" }, true);
+    const built = await queue.receive(donation("!swarm lava"));
+    await queue.takeNext(10);
+    queue.report(built!.id, "done");
+    queue.undo(built!.id, moderator);
+    await queue.takeNext(10);
+
+    queue.report(built!.id, "failed", "merge conflict");
+    expect(queue.get(built!.id)?.status).toBe("done");
+  });
+
+  it("hands nothing to the AI while paused", async () => {
+    const queue = await createQueue({ level: "ok" }, true);
+    await queue.receive(donation("!swarm lava"));
+    queue.setPaused(true);
+    expect(await queue.takeNext(20)).toBeNull();
+
+    queue.setPaused(false);
+    expect((await queue.takeNext(20))?.prompt.text).toBe("lava");
+  });
+
+  it("panic pauses and skips everything not yet handed to the AI", async () => {
+    const queue = await createQueue();
+    const pending = await queue.receive(donation("!swarm a"));
+    const approved = await queue.receive(donation("!swarm b"));
+    queue.approve(approved!.id, moderator);
+
+    queue.panic(moderator);
+    expect(queue.isPaused()).toBe(true);
+    expect(queue.get(pending!.id)?.status).toBe("skipped");
+    expect(queue.get(approved!.id)?.status).toBe("skipped");
+  });
+});
+
+describe("PromptQueue persistence", () => {
+  it("picks up where it left off after a restart", async () => {
+    const store = memoryPromptStore();
+    const first = await createQueue({ level: "ok" }, false, store);
+    const prompt = await first.receive(donation("!swarm lava"));
+    first.approve(prompt!.id, moderator);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    const restarted = await createQueue({ level: "ok" }, false, store);
+    expect(restarted.get(prompt!.id)?.status).toBe("approved");
+    expect((await restarted.receive(donation("!swarm cars")))?.number).toBe(2);
+  });
+});
