@@ -189,6 +189,20 @@ export function Rules({ data, reload }: SectionProps) {
           ))}
         </div>
         <label className="field">
+          Ideas waiting for the AI at most{" "}
+          <input
+            type="number"
+            min={1}
+            max={50}
+            style={{ width: 70 }}
+            value={settings.queueLimit}
+            onChange={(e) => setSettings({ ...settings, queueLimit: Math.max(1, Number(e.target.value) || 1) })}
+          />
+          <span className="hint" style={{ display: "block", margin: "4px 0 0" }}>
+            When that many are approved, mods can't approve more until the AI starts one. Keeps chat from waiting forever.
+          </span>
+        </label>
+        <label className="field">
           <input
             type="checkbox"
             checked={settings.chatBot}
@@ -212,21 +226,25 @@ export function Rules({ data, reload }: SectionProps) {
   );
 }
 
-const START_MESSAGE = "Keep taking viewer ideas from chatswarm and build them, following its instructions, until I say stop.";
+const START_MESSAGE =
+  "You are the ChatSwarm builder for this stream. Keep taking viewer ideas from chatswarm and build them, following its instructions, until I say stop.";
 
 /** Setup differs per AI tool; each tab is the shortest path for that tool. */
 const AI_TOOLS = {
   "Claude Code": (mcp: string) => [
     { text: "In your game's project folder, run:", copy: `claude mcp add --transport http chatswarm "${mcp}"` },
-    { text: "Start claude in that folder and send:", copy: START_MESSAGE },
+    { text: "Open a second terminal in that folder for the swarm, start claude there and send:", copy: START_MESSAGE },
   ],
   Codex: (mcp: string) => [
     { text: "Run:", copy: `codex mcp add chatswarm --url "${mcp}"` },
-    { text: "Start codex in your game's project folder and send:", copy: START_MESSAGE },
+    {
+      text: "Open a second terminal in your game's project folder for the swarm, start codex there and send:",
+      copy: START_MESSAGE,
+    },
   ],
   "Claude app": (mcp: string) => [
     { text: "Go to Customize › Connectors › Add custom connector. Name it ChatSwarm and paste this URL:", copy: mcp },
-    { text: "Open a chat that can edit your game's project folder and send:", copy: START_MESSAGE },
+    { text: "Open a new chat just for the swarm, with access to your game's project folder, and send:", copy: START_MESSAGE },
   ],
 };
 type AiTool = keyof typeof AI_TOOLS;
@@ -234,7 +252,11 @@ type AiTool = keyof typeof AI_TOOLS;
 export function ConnectAI({ links }: { links: StreamerLinks }) {
   const [tool, setTool] = useState<AiTool>("Claude Code");
   return (
-    <Card step={4} title="Connect your AI" hint="Your AI picks up approved ideas and builds them. Pick the one you use:">
+    <Card
+      step={4}
+      title="Connect your AI"
+      hint="Give chat its own AI session, next to the one you use yourself, so your own AI stays free while chat builds. Pick the one you use:"
+    >
       <div className="tabs">
         {(Object.keys(AI_TOOLS) as AiTool[]).map((name) => (
           <button key={name} className={name === tool ? "primary" : ""} onClick={() => setTool(name)}>

@@ -28,9 +28,11 @@ export interface StreamerSettings {
   autoApprove: boolean;
   /** Post prompt updates in chat and accept moderator commands there. */
   chatBot: boolean;
+  /** Most approved ideas that may wait for the AI at once. Keeps hype streams from building a backlog nobody sees built. */
+  queueLimit: number;
 }
 
-export const DEFAULT_SETTINGS: StreamerSettings = { rules: DEFAULT_RULES, autoApprove: false, chatBot: true };
+export const DEFAULT_SETTINGS: StreamerSettings = { rules: DEFAULT_RULES, autoApprove: false, chatBot: true, queueLimit: 5 };
 
 /** The streamer's secret links. */
 export interface StreamerLinks {

@@ -37,8 +37,13 @@ export function registerLive(app: FastifyInstance, { accounts, swarms }: AppDepe
     if (!swarm) return reply.code(401).send({ error: "Missing or wrong key" });
     const { queue } = swarm;
     const id = request.params.id;
+    if (request.params.action === "approve") {
+      const result = queue.approve(id, actor(request));
+      if (result === "queue_full")
+        return reply.code(409).send({ error: `The queue is full: ${queue.waiting()} ideas are waiting for the AI.` });
+      return queue.get(id) ?? reply.code(404).send({ error: "Unknown prompt" });
+    }
     const actions = {
-      approve: () => queue.approve(id, actor(request)),
       skip: () => queue.skip(id, actor(request)),
       undo: () => queue.undo(id, actor(request)),
     };

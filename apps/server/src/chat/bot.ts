@@ -27,7 +27,7 @@ export class ChatBot {
     await Promise.all(this.channels.map((channel) => channel.connect((message) => this.handle(message))));
     this.unsubscribe = this.queue.onChange((change) => {
       if (change.type === "paused") return this.say(change.paused ? "Swarm paused." : "Swarm is back.");
-      const announcement = announce(change.prompt, this.keyword);
+      const announcement = announce(change.prompt, this.keyword, this.queue.position(change.prompt.id));
       if (announcement) this.say(announcement);
     });
   }
@@ -52,7 +52,11 @@ export class ChatBot {
         const number = Number(argument?.replace("#", ""));
         const prompt = this.queue.findByNumber(number);
         if (!prompt) return this.say(argument ? `No prompt #${argument.replace("#", "")}.` : `Add a number, like ${command} 3.`);
-        if (command === "!approve") this.queue.approve(prompt.id, by);
+        if (command === "!approve" && this.queue.approve(prompt.id, by) === "queue_full") {
+          this.say(
+            `The queue is full: ${this.queue.waiting()} ideas are waiting for the AI. Approve #${prompt.number} once one is built.`,
+          );
+        }
         if (command === "!skip") this.queue.skip(prompt.id, by);
         if (command === "!undo") this.queue.undo(prompt.id, by);
         break;
@@ -84,7 +88,7 @@ export class ChatBot {
 }
 
 /** What chat should hear about the latest change to a prompt, if anything. */
-function announce(prompt: Prompt, keyword: string): string | undefined {
+function announce(prompt: Prompt, keyword: string, position: number | undefined): string | undefined {
   const { number, text } = prompt;
   const viewer = `@${prompt.donation.viewer}`;
   const change = prompt.history.at(-1)!;
@@ -95,7 +99,9 @@ function announce(prompt: Prompt, keyword: string): string | undefined {
       return `#${number} from ${viewer}: "${short(text)}"${warning} Mods: !approve ${number} or !skip ${number}`;
     }
     case "approved":
-      return `#${number} approved and queued for the swarm.`;
+      return position === 1 || position === undefined
+        ? `#${number} approved, the swarm builds it next.`
+        : `#${number} approved, ${ordinal(position)} in line.`;
     case "building":
       return `The swarm is building #${number} from ${viewer}.`;
     case "done":
@@ -113,6 +119,11 @@ function announce(prompt: Prompt, keyword: string): string | undefined {
     default:
       return undefined;
   }
+}
+
+function ordinal(n: number): string {
+  const suffix = n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
+  return `${n}${suffix}`;
 }
 
 function short(text: string): string {

@@ -103,7 +103,7 @@ function Landing() {
             {logins.map(({ platform, label, color }) => (
               <a
                 key={platform}
-                className="button primary"
+                className="button primary brand"
                 href={`/auth/${platform}`}
                 style={{ background: color, borderColor: color }}
               >

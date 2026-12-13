@@ -27,7 +27,12 @@ export interface QueueSettings {
   rules: SwarmRules;
   /** Approve prompts that pass the safety check without waiting for a moderator. */
   autoApprove: boolean;
+  /** Most approved prompts waiting for the AI at once; more approvals are refused until one starts. */
+  queueLimit: number;
 }
+
+/** "queue_full" means the approval was refused because `queueLimit` ideas are already waiting. */
+export type ApproveResult = "approved" | "queue_full" | "unchanged";
 
 /** Prompts kept in memory. Older finished ones stay in the store only. */
 const MEMORY_LIMIT = 300;
@@ -95,13 +100,29 @@ export class PromptQueue {
     if (safety.level === "block") {
       this.move(prompt, "skipped", { kind: "system" }, safety.reason);
     } else if (safety.level === "ok" && settings.autoApprove) {
-      this.move(prompt, "approved", { kind: "system" });
+      // When the queue is full it simply stays pending for a moderator.
+      this.approve(prompt.id, { kind: "system" });
     }
     return prompt;
   }
 
-  approve(id: string, by: Actor): Prompt | undefined {
-    return this.moveById(id, "approved", by);
+  approve(id: string, by: Actor): ApproveResult {
+    const prompt = this.prompts.get(id);
+    if (!prompt || !canMove(prompt.status, "approved")) return "unchanged";
+    if (this.withStatus("approved").length >= this.options.settings().queueLimit) return "queue_full";
+    this.move(prompt, "approved", by);
+    return "approved";
+  }
+
+  /** Place in line (1 = next for the AI) of an approved prompt, or undefined if it is not waiting. */
+  position(id: string): number | undefined {
+    const index = this.withStatus("approved").findIndex((prompt) => prompt.id === id);
+    return index === -1 ? undefined : index + 1;
+  }
+
+  /** Approved prompts waiting for the AI. */
+  waiting(): number {
+    return this.withStatus("approved").length;
   }
 
   skip(id: string, by: Actor, note?: string): Prompt | undefined {
@@ -237,10 +258,12 @@ export class PromptQueue {
   }
 
   private oldestWithStatus(status: PromptStatus): Prompt | undefined {
-    for (const prompt of this.prompts.values()) {
-      if (prompt.status === status) return prompt;
-    }
-    return undefined;
+    return this.withStatus(status)[0];
+  }
+
+  /** Oldest first, which is also the order the AI gets them in. */
+  private withStatus(status: PromptStatus): Prompt[] {
+    return [...this.prompts.values()].filter((prompt) => prompt.status === status);
   }
 
   private emit(change: QueueChange): void {

@@ -273,6 +273,11 @@ textarea {
   text-align: center;
   padding: 11px;
 }
+/* Platform colors are the same in both themes, so their text is always white. */
+.home-logins .button.brand {
+  color: #fff;
+  font-weight: 600;
+}
 .home h2 {
   font-size: 22px;
   margin: 0 0 16px;
@@ -356,9 +361,9 @@ textarea {
 }
 .alert-preview-label {
   margin-top: 10px;
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 2px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
   color: #a78bfa;
 }
 @keyframes alert-shimmer {

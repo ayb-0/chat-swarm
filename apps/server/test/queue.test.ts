@@ -5,11 +5,11 @@ import { PromptQueue } from "../src/queue.js";
 
 const moderator = { kind: "moderator", name: "mod" } as const;
 
-function createQueue(verdict: SafetyVerdict = { level: "ok" }, autoApprove = false, store = memoryPromptStore()) {
+function createQueue(verdict: SafetyVerdict = { level: "ok" }, autoApprove = false, store = memoryPromptStore(), queueLimit = 5) {
   return PromptQueue.open({
     store,
     safety: async () => verdict,
-    settings: () => ({ rules: DEFAULT_RULES, autoApprove }),
+    settings: () => ({ rules: DEFAULT_RULES, autoApprove, queueLimit }),
   });
 }
 
@@ -156,5 +156,30 @@ describe("PromptQueue persistence", () => {
     const restarted = await createQueue({ level: "ok" }, false, store);
     expect(restarted.get(prompt!.id)?.status).toBe("approved");
     expect((await restarted.receive(donation("!swarm cars")))?.number).toBe(2);
+  });
+
+  it("refuses approvals once the queue limit is reached, and frees a slot when the AI starts one", async () => {
+    const queue = await createQueue({ level: "ok" }, false, memoryPromptStore(), 2);
+    const [a, b, c] = [
+      await queue.receive(donation("!swarm one")),
+      await queue.receive(donation("!swarm two")),
+      await queue.receive(donation("!swarm three")),
+    ];
+    expect(queue.approve(a!.id, moderator)).toBe("approved");
+    expect(queue.approve(b!.id, moderator)).toBe("approved");
+    expect(queue.approve(c!.id, moderator)).toBe("queue_full");
+    expect(queue.get(c!.id)?.status).toBe("pending");
+    expect(queue.position(b!.id)).toBe(2);
+
+    await queue.takeNext(10);
+    expect(queue.position(b!.id)).toBe(1);
+    expect(queue.approve(c!.id, moderator)).toBe("approved");
+  });
+
+  it("leaves auto-approved prompts pending when the queue is full", async () => {
+    const queue = await createQueue({ level: "ok" }, true, memoryPromptStore(), 1);
+    await queue.receive(donation("!swarm one"));
+    const second = await queue.receive(donation("!swarm two"));
+    expect(second!.status).toBe("pending");
   });
 });

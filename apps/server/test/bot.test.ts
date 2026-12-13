@@ -38,7 +38,7 @@ async function setup() {
   const queue = await PromptQueue.open({
     store: memoryPromptStore(),
     safety: async () => ({ level: "ok" }),
-    settings: () => ({ rules: DEFAULT_RULES, autoApprove: false }),
+    settings: () => ({ rules: DEFAULT_RULES, autoApprove: false, queueLimit: 5 }),
   });
   const chat = fakeChat();
   await new ChatBot(queue, [chat.channel], "!swarm").start();
@@ -67,6 +67,18 @@ describe("ChatBot", () => {
     expect(chat.said.at(-1)).toBe("No prompt #33.");
     chat.type({ user: "mod", isModerator: true, text: "!skip" });
     expect(chat.said.at(-1)).toBe("Add a number, like !skip 3.");
+  });
+
+  it("tells chat the place in line and when the queue is full", async () => {
+    const { queue, chat } = await setup();
+    for (let i = 1; i <= 6; i++) await queue.receive(donation(`!swarm idea ${i}`));
+    chat.type({ user: "mod", isModerator: true, text: "!approve 1" });
+    expect(chat.said.at(-1)).toBe("#1 approved, the swarm builds it next.");
+    chat.type({ user: "mod", isModerator: true, text: "!approve 2" });
+    expect(chat.said.at(-1)).toBe("#2 approved, 2nd in line.");
+    for (const n of [3, 4, 5]) chat.type({ user: "mod", isModerator: true, text: `!approve ${n}` });
+    chat.type({ user: "mod", isModerator: true, text: "!approve 6" });
+    expect(chat.said.at(-1)).toBe("The queue is full: 5 ideas are waiting for the AI. Approve #6 once one is built.");
   });
 
   it("ignores moderator commands from viewers", async () => {

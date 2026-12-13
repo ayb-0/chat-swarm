@@ -16,6 +16,7 @@ const settingsSchema = z.object({
   }),
   autoApprove: z.boolean(),
   chatBot: z.boolean(),
+  queueLimit: z.number().int().min(1).max(50),
 });
 
 /**

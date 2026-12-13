@@ -164,7 +164,12 @@ describe("ChatSwarm end to end", () => {
 
   it("saves rules and applies them to new prompts", async () => {
     const { data: me } = await call<Me>("GET", "/api/me");
-    const settings = { rules: { ...me.streamer.settings.rules, keyword: "!build" }, autoApprove: false, chatBot: true };
+    const settings = {
+      rules: { ...me.streamer.settings.rules, keyword: "!build" },
+      autoApprove: false,
+      chatBot: true,
+      queueLimit: 5,
+    };
     expect((await call("PUT", "/api/settings", settings)).status).toBe(200);
 
     const { data: prompt } = await call<Prompt>("POST", "/api/test-prompt", { text: "add cars" });
@@ -174,7 +179,12 @@ describe("ChatSwarm end to end", () => {
 
   it("rejects invalid rules", async () => {
     const { data: me } = await call<Me>("GET", "/api/me");
-    const settings = { rules: { ...me.streamer.settings.rules, keyword: "swarm" }, autoApprove: false, chatBot: true };
+    const settings = {
+      rules: { ...me.streamer.settings.rules, keyword: "swarm" },
+      autoApprove: false,
+      chatBot: true,
+      queueLimit: 5,
+    };
     expect((await call("PUT", "/api/settings", settings)).status).toBe(400);
   });
 
