@@ -16,6 +16,7 @@ type ChatHandler = (message: ChatMessage) => void;
  */
 export class YouTubeLive implements Connector {
   readonly name = "youtube";
+  readonly label = "YouTube Super Chats";
   private chatHandler: ChatHandler | undefined;
   private currentChatId: string | undefined;
   private stopped = false;

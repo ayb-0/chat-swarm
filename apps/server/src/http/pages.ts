@@ -1,11 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import type { FastifyInstance } from "fastify";
 import fastifyStatic from "@fastify/static";
+import { PUBLIC_DIR, WEB_BUILD } from "../paths.js";
 import { sessionStreamerId } from "./session.js";
-
-const WEB_BUILD = fileURLToPath(new URL("../../../web/dist/", import.meta.url));
-const PUBLIC_DIR = fileURLToPath(new URL("../../public/", import.meta.url));
 
 /**
  * Serves the pages. The landing page, dashboard and queue are the React app in
@@ -15,6 +12,8 @@ const PUBLIC_DIR = fileURLToPath(new URL("../../public/", import.meta.url));
 export function registerPages(app: FastifyInstance, contactEmail: string | undefined): void {
   void app.register(fastifyStatic, { root: PUBLIC_DIR, serve: false });
 
+  /** For uptime monitors: answers as long as the server runs. */
+  app.get("/health", async () => ({ ok: true }));
   app.get("/overlay", async (_request, reply) => reply.sendFile("overlay.html", PUBLIC_DIR));
   app.get("/theme.js", async (_request, reply) => reply.sendFile("theme.js", PUBLIC_DIR));
 
@@ -48,6 +47,6 @@ export function registerPages(app: FastifyInstance, contactEmail: string | undef
   app.get("/mod", async (_request, reply) => reply.sendFile("moderate.html", WEB_BUILD));
 }
 
-function escapeHtml(text: string): string {
+export function escapeHtml(text: string): string {
   return text.replace(/[&<>"]/g, (char) => `&#${char.charCodeAt(0)};`);
 }

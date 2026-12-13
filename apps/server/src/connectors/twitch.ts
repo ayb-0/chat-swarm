@@ -13,6 +13,7 @@ export function twitchConnector(authProvider: AuthProvider, broadcasterId: strin
 
   return {
     name: "twitch",
+    label: "Twitch bits",
 
     async start(onDonation) {
       listener.onChannelCheer(broadcasterId, (cheer) => {

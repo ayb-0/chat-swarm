@@ -1,5 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
-import type { Moderator, ModeratorSource, Platform, PromptStats, StreamerLinks, StreamerSettings } from "@chatswarm/core";
+import type {
+  ConnectionState,
+  ConnectionStatus,
+  Moderator,
+  ModeratorSource,
+  Platform,
+  PromptStats,
+  StreamerLinks,
+  StreamerSettings,
+} from "@chatswarm/core";
 import { api } from "../api";
 import { useAction } from "../toast";
 import { Card, ConnectionRow, CopyField } from "./parts";
@@ -68,17 +77,17 @@ export function Channels({ data, reload }: SectionProps) {
 export function DonationTools({ data, reload }: SectionProps) {
   const run = useAction();
   const { streamer, features } = data;
-  const [jwt, setJwt] = useState("");
+  const [seToken, setSeToken] = useState("");
   const [pasting, setPasting] = useState(false);
   const connected = (tool: string) => streamer.donationTools.some((t) => t === tool);
 
   const disconnect = (tool: string) =>
     confirm("Disconnect?") && run(async () => (await api("DELETE", `/api/tools/${tool}`), reload()));
-  const saveJwt = () =>
+  const saveSeToken = () =>
     run(async () => {
-      await api("PUT", "/api/tools/streamelements", { jwt });
+      await api("PUT", "/api/tools/streamelements", { token: seToken });
       setPasting(false);
-      setJwt("");
+      setSeToken("");
       await reload();
     }, "StreamElements connected");
 
@@ -132,12 +141,12 @@ export function DonationTools({ data, reload }: SectionProps) {
               </a>
               .
             </li>
-            <li>Click "Show secrets" and copy the JWT token.</li>
-            <li>Paste it here. Keep it private: it gives access to your StreamElements account.</li>
+            <li>Click "Show secrets" and copy the Overlay token. It can only read your alerts, so it is safer than the JWT.</li>
+            <li>Paste it here. If the Status card says StreamElements refused it, paste the JWT token instead.</li>
           </ol>
           <div className="copy">
-            <input type="password" value={jwt} onChange={(e) => setJwt(e.target.value)} placeholder="JWT token" />
-            <button className="primary" onClick={saveJwt} disabled={jwt.trim().length < 20}>
+            <input type="password" value={seToken} onChange={(e) => setSeToken(e.target.value)} placeholder="Overlay token" />
+            <button className="primary" onClick={saveSeToken} disabled={seToken.trim().length < 20}>
               Save
             </button>
           </div>
@@ -229,25 +238,90 @@ export function Rules({ data, reload }: SectionProps) {
 const START_MESSAGE =
   "You are the ChatSwarm builder for this stream. Keep taking viewer ideas from chatswarm and build them, following its instructions, until I say stop.";
 
+/**
+ * Settings for the swarm's own Claude Code session. Viewer ideas are untrusted,
+ * so this session gets no web access, no files outside the project, no secrets
+ * from .env, and no commands that publish or send things elsewhere. The
+ * streamer's normal sessions do not load this file.
+ */
+const CLAUDE_SETTINGS = JSON.stringify(
+  {
+    permissions: {
+      blockReadsOutsideWorkingDirectories: true,
+      blockWritesOutsideWorkingDirectories: true,
+      deny: [
+        "WebFetch",
+        "WebSearch",
+        "Read(./.env)",
+        "Read(./.env.*)",
+        "Read(**/.env)",
+        "Bash(curl *)",
+        "Bash(wget *)",
+        "Bash(ssh *)",
+        "Bash(scp *)",
+        "Bash(git push *)",
+        "Bash(git remote *)",
+        "Bash(npm publish *)",
+        "Bash(npm login *)",
+        "Bash(Invoke-WebRequest *)",
+        "Bash(Invoke-RestMethod *)",
+      ],
+    },
+  },
+  null,
+  2,
+);
+const CLAUDE_SETTINGS_PATH = ".claude/chatswarm.json";
+
+interface SetupStep {
+  text: string;
+  copy: string;
+  multiline?: boolean;
+}
+
 /** Setup differs per AI tool; each tab is the shortest path for that tool. */
-const AI_TOOLS = {
+const AI_TOOLS: Record<"Claude Code" | "Codex" | "Claude app", (mcp: string) => SetupStep[]> = {
   "Claude Code": (mcp: string) => [
-    { text: "In your game's project folder, run:", copy: `claude mcp add --transport http chatswarm "${mcp}"` },
-    { text: "Open a second terminal in that folder for the swarm, start claude there and send:", copy: START_MESSAGE },
+    {
+      text: "In your game's project folder, run this to add ChatSwarm:",
+      copy: `claude mcp add --transport http chatswarm ${mcpBase(mcp)} --header "Authorization: Bearer ${mcpKey(mcp)}"`,
+    },
+    {
+      text: `Save this as ${CLAUDE_SETTINGS_PATH} in that folder. It keeps the swarm inside your project: no web, no files elsewhere, no .env, no pushing.`,
+      copy: CLAUDE_SETTINGS,
+      multiline: true,
+    },
+    {
+      text: "Open a second terminal in that folder for the swarm and start it with those limits:",
+      copy: `claude -n chatswarm --settings ${CLAUDE_SETTINGS_PATH}`,
+    },
+    { text: "Then send:", copy: START_MESSAGE },
   ],
   Codex: (mcp: string) => [
     { text: "Run:", copy: `codex mcp add chatswarm --url "${mcp}"` },
     {
-      text: "Open a second terminal in your game's project folder for the swarm, start codex there and send:",
-      copy: START_MESSAGE,
+      text: "Open a second terminal in your game's project folder and start the swarm inside Codex's sandbox (project files only, no network):",
+      copy: "codex --sandbox workspace-write",
     },
+    { text: "Then send:", copy: START_MESSAGE },
   ],
   "Claude app": (mcp: string) => [
     { text: "Go to Customize › Connectors › Add custom connector. Name it ChatSwarm and paste this URL:", copy: mcp },
-    { text: "Open a new chat just for the swarm, with access to your game's project folder, and send:", copy: START_MESSAGE },
+    {
+      text: "Open a new chat just for the swarm and give it access to your game's project folder only. Then send:",
+      copy: START_MESSAGE,
+    },
   ],
 };
 type AiTool = keyof typeof AI_TOOLS;
+
+/** Claude Code sends the key as a header, so it stays out of URLs and logs. */
+function mcpBase(mcp: string): string {
+  return mcp.split("?")[0]!;
+}
+function mcpKey(mcp: string): string {
+  return new URL(mcp).searchParams.get("key") ?? "";
+}
 
 export function ConnectAI({ links }: { links: StreamerLinks }) {
   const [tool, setTool] = useState<AiTool>("Claude Code");
@@ -264,15 +338,73 @@ export function ConnectAI({ links }: { links: StreamerLinks }) {
           </button>
         ))}
       </div>
-      {AI_TOOLS[tool](links.mcp).map(({ text, copy }, index) => (
+      {AI_TOOLS[tool](links.mcp).map(({ text, copy, multiline }, index) => (
         <div key={index}>
           <p className="hint">
             {index + 1}. {text}
           </p>
-          <CopyField value={copy} />
+          <CopyField value={copy} multiline={multiline ?? false} />
         </div>
       ))}
-      <p className="muted">Anyone with this link receives your approved ideas. If it leaks, reset your links below.</p>
+      <p className="muted">
+        Anyone with your key receives your approved ideas. If it leaks, reset your links below. Ideas come from strangers: keep
+        the swarm in a project without passwords or private files.
+      </p>
+    </Card>
+  );
+}
+
+const STATE_TEXT: Record<ConnectionState, string> = { ok: "Working", connecting: "Connecting", error: "Problem", off: "Off" };
+
+/** Live health of every connection, so a streamer sees what broke before chat does. */
+export function Status() {
+  const [connections, setConnections] = useState<ConnectionStatus[] | null>(null);
+
+  useEffect(() => {
+    let stopped = false;
+    const load = () =>
+      api<{ connections: ConnectionStatus[] }>("GET", "/api/status").then(
+        (r) => !stopped && setConnections(r.connections),
+        () => {},
+      );
+    void load();
+    const timer = setInterval(load, 15_000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, []);
+
+  if (!connections) return null;
+  return (
+    <Card title="Status" hint="Updates every 15 seconds.">
+      {connections.map((c) => (
+        <div key={c.id} className="row">
+          <span className="grow">
+            {c.label}
+            {c.detail && <span className="muted"> · {c.detail}</span>}
+          </span>
+          <span className={`state ${c.state}`}>{STATE_TEXT[c.state]}</span>
+        </div>
+      ))}
+    </Card>
+  );
+}
+
+/** The page viewers see when they ask the bot what !swarm is. */
+export function PublicPage({ data }: { data: Dashboard }) {
+  const main = data.streamer.platforms[0];
+  if (!main) return null;
+  const url = `${location.origin}/${main.platform}/${main.login.toLowerCase()}`;
+  return (
+    <Card
+      title="Your public page"
+      hint="Viewers see what the swarm builds and what is next. The bot links it when someone types !swarm. Put it in your panels or !commands."
+    >
+      <CopyField value={url} />
+      <a className="button" href={url} target="_blank" rel="noreferrer">
+        Open
+      </a>
     </Card>
   );
 }
@@ -291,6 +423,10 @@ export function Obs({ links, onReset }: { links: StreamerLinks; onReset: (links:
         auto-approve on they can overlap, so give them different spots on screen.
       </p>
       <CopyField value={links.overlay} />
+      <p className="hint">
+        Optional: a small "Now building / Up next" panel for a corner of your screen. Add it as a second Browser Source.
+      </p>
+      <CopyField value={`${links.overlay}&view=queue`} />
       <p className="hint">
         Queue: in OBS go to Docks › Custom Browser Docks and add this URL. Keep it to yourself: your mods log in at{" "}
         <a href="/mod">{location.host}/mod</a> instead.
@@ -405,22 +541,11 @@ export function TryIt({ links }: { links: StreamerLinks }) {
 
 export function Stats() {
   const [stats, setStats] = useState<PromptStats | null>(null);
-  const [locked, setLocked] = useState(false);
 
   useEffect(() => {
-    api<PromptStats>("GET", "/api/stats").then(setStats, () => setLocked(true));
+    api<PromptStats>("GET", "/api/stats").then(setStats, () => {});
   }, []);
 
-  if (locked) {
-    return (
-      <Card
-        title="Stats"
-        hint="See how many prompts came in, what got built and how much money came in through prompts. Part of Pro."
-      >
-        {null}
-      </Card>
-    );
-  }
   if (!stats) return null;
 
   return (

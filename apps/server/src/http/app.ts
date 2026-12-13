@@ -9,7 +9,9 @@ import type { Database } from "../db.js";
 import type { OAuthName, OAuthProvider } from "../oauth.js";
 import type { Swarms } from "../swarms.js";
 import { registerMcp } from "../mcp.js";
+import { registerAdmin } from "./admin.js";
 import { registerAuth } from "./auth.js";
+import { registerChannel } from "./channel.js";
 import { registerDashboard } from "./dashboard.js";
 import { registerLive } from "./live.js";
 import { registerPages } from "./pages.js";
@@ -32,15 +34,6 @@ export interface AppDependencies {
   log: FastifyBaseLogger;
 }
 
-/**
- * The HTTP surface of ChatSwarm:
- *   pages      the web app (landing, dashboard, queue), the OBS overlay, privacy and terms
- *   auth       logging in with Twitch, YouTube or Kick, and connecting donation tools
- *   dashboard  the streamer's setup page and its API (session cookie)
- *   live       moderator page, OBS dock, overlay, live updates (per-streamer keys)
- *   webhooks   Kick (signature-checked)
- * plus the MCP endpoint for the streamer's AI.
- */
 /** Shared by the app and the swarms. Keys travel in query strings; keep them out of the logs. */
 export function createLogger(): FastifyBaseLogger {
   return pino({
@@ -54,6 +47,17 @@ export function createLogger(): FastifyBaseLogger {
   });
 }
 
+/**
+ * The HTTP surface of ChatSwarm:
+ *   pages      the web app (landing, dashboard, queue), the OBS overlay, privacy and terms
+ *   auth       logging in with Twitch, YouTube or Kick, and connecting donation tools
+ *   dashboard  the streamer's setup page and its API (session cookie)
+ *   live       moderator page, OBS dock, overlay, live updates (per-streamer keys)
+ *   webhooks   Kick (signature-checked)
+ *   channel    a streamer's public page of ideas
+ *   admin      the operator's overview (admin key)
+ * plus the MCP endpoint for the streamer's AI.
+ */
 export async function createApp(deps: AppDependencies): Promise<FastifyInstance> {
   const app = Fastify({ loggerInstance: deps.log, trustProxy: true });
   await app.register(cookie, { secret: deps.sessionSecret });
@@ -64,6 +68,8 @@ export async function createApp(deps: AppDependencies): Promise<FastifyInstance>
   registerDashboard(app, deps);
   registerLive(app, deps);
   registerWebhooks(app, deps);
+  registerChannel(app, deps);
+  registerAdmin(app, deps);
   registerMcp(app, deps);
   return app;
 }

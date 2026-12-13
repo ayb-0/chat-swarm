@@ -13,12 +13,13 @@ export function streamlabsConnector(socketToken: string): Connector {
 
   return {
     name: "streamlabs",
+    label: "Streamlabs tips",
 
-    async start(onDonation) {
+    async start(onDonation, status) {
       connection = keepConnected(({ opened, closed }) =>
         openSocketIoV3(`wss://sockets.streamlabs.com/?token=${encodeURIComponent(socketToken)}`, {
-          opened,
-          closed,
+          opened: () => (opened(), status("ok")),
+          closed: () => (status("connecting", "Reconnecting to Streamlabs"), closed()),
           event(name, data) {
             const event = data as StreamlabsEvent;
             if (name !== "event" || event.type !== "donation" || event.for) return;

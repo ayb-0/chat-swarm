@@ -21,7 +21,7 @@ Open http://localhost:3000 and click **Log in as a test streamer**. The dashboar
 1. **Channels** – connect Twitch, YouTube or Kick.
 2. **Donation tools** – connect Streamlabs or StreamElements.
 3. **Rules** – keyword, minimum amounts, chat bot.
-4. **Connect your AI** – paste the given message into Claude Code or Codex in your game project.
+4. **Connect your AI** – add the MCP server and start a separate, restricted session for chat in your game project (Claude Code, Codex or the Claude app).
 5. **OBS** – add the overlay as a Browser Source and the queue as a Custom Browser Dock.
 6. **Try it** – send a free test prompt, approve it in the queue, watch the AI build it.
 
@@ -37,7 +37,7 @@ Moderators and the broadcaster can use, in chat:
 !approve 12   !skip 12   !undo 12   !pause   !resume
 ```
 
-Viewers who type `!swarm` get a short explanation, at most once a minute.
+Viewers who type `!swarm` get a short explanation with a link to the streamer's public page (`/twitch/<login>`), at most once a minute.
 
 ## How the code is organized
 
@@ -64,7 +64,9 @@ Each streamer has three secret links, shown in the dashboard and resettable in o
 | ------------------------- | ------------------------ | --------------------------------------- |
 | Queue (`/moderate?key=`)  | moderator page, OBS dock | approve, skip, undo, pause, panic       |
 | Overlay (`/overlay?key=`) | OBS overlay              | read only                               |
-| AI (`/mcp?key=`)          | MCP endpoint             | receive approved ideas, report progress |
+| AI (`/mcp`, bearer token) | MCP endpoint             | receive approved ideas, report progress |
+
+The AI key goes in an `Authorization: Bearer` header; `/mcp?key=` works too, for clients that only take a URL. Approved ideas (never pending ones) are public at `/<platform>/<login>`. The server owner sees every streamer at `/admin?key=<ADMIN_KEY>`.
 
 ## Production
 
@@ -74,6 +76,8 @@ Each streamer has three secret links, shown in the dashboard and resettable in o
 2. In Render: New → Blueprint, pick this repo. `render.yaml` sets everything up and generates the secrets.
 3. Paste the Neon connection string as `DATABASE_URL`. Add OAuth credentials when you have them (see `.env.example`).
 4. Register `https://<your-app>.onrender.com/auth/<name>/callback` in each OAuth app.
+
+Render checks `/health`. Prompts and donation records are deleted after 90 days. The server is compiled with esbuild (`npm run build`) and runs as plain JavaScript.
 
 Free Render services sleep after 15 minutes without traffic. The OBS overlay and queue ping every few minutes, so ChatSwarm stays awake while a streamer has OBS open and wakes up (in about a minute) when they open it.
 

@@ -27,7 +27,8 @@ const OPENED_IN_BROWSER = `<!doctype html><meta charset="utf-8"><title>ChatSwarm
 
 /**
  * Exposes a streamer's queue to their AI (Claude Code, Codex, ...) as an MCP
- * server over streamable HTTP, at /mcp?key=<agent key>. Stateless: each request
+ * server over streamable HTTP at /mcp. The agent key comes as a bearer token, or
+ * as ?key= for clients that only take a URL (the Claude app). Stateless: each request
  * gets its own server instance, so there are no sessions to clean up.
  */
 export function registerMcp(app: FastifyInstance, { accounts, swarms }: Pick<AppDependencies, "accounts" | "swarms">): void {
@@ -41,8 +42,9 @@ export function registerMcp(app: FastifyInstance, { accounts, swarms }: Pick<App
     const found = key ? await accounts.findByKey(key) : undefined;
     if (found?.kind !== "agent") return reply.code(401).send({ error: "Missing or wrong key" });
 
-    const { queue } = await swarms.get(found.streamerId);
-    const server = createServer(queue);
+    const swarm = await swarms.get(found.streamerId);
+    swarm.agentSeen();
+    const server = createServer(swarm.queue);
     // No sessionIdGenerator means stateless mode.
     const transport = new StreamableHTTPServerTransport({});
     reply.hijack();

@@ -1,6 +1,6 @@
 import { RefreshingAuthProvider } from "@twurple/auth";
 import type { FastifyBaseLogger } from "fastify";
-import type { Platform, Streamer } from "@chatswarm/core";
+import type { ConnectionStatus, Platform, Streamer } from "@chatswarm/core";
 import type { Accounts } from "./accounts.js";
 import { ChatBot } from "./chat/bot.js";
 import type { ChatChannel } from "./chat/channel.js";
@@ -22,7 +22,15 @@ import { PromptQueue, type SafetyCheck } from "./queue.js";
 export interface Swarm {
   readonly streamerId: string;
   readonly queue: PromptQueue;
+  /** How each connection is doing, for the dashboard. */
+  status(): ConnectionStatus[];
+  /** The streamer's AI asked for work; it counts as connected for a while after. */
+  agentSeen(): void;
 }
+
+const PLATFORM_LABELS: Record<Platform, string> = { twitch: "Twitch", youtube: "YouTube", kick: "Kick" };
+/** The AI long-polls every 50 seconds, so a gap longer than this means it stopped. */
+const AGENT_TIMEOUT_MS = 2 * 60_000;
 
 export interface SwarmDependencies {
   db: Database;
@@ -32,6 +40,8 @@ export interface SwarmDependencies {
   kickWebhooks: KickWebhooks;
   twitchClient: ClientCredentials | undefined;
   bots: Bots;
+  /** For links to the streamer's public page. */
+  publicUrl: string;
   log: FastifyBaseLogger;
 }
 
@@ -52,6 +62,11 @@ export class Swarms {
   }
 
   /** The streamer's swarm, started on first use. */
+  /** Every swarm that runs now, for the admin page. */
+  all(): Swarm[] {
+    return [...this.running.values()];
+  }
+
   async get(streamerId: string): Promise<Swarm> {
     return this.running.get(streamerId) ?? (await this.reload(streamerId));
   }
@@ -99,12 +114,23 @@ export class Swarms {
     const { accounts, moderators, kickWebhooks, twitchClient, bots, log } = this.deps;
     const connectors: Connector[] = [];
     const chats: ChatChannel[] = [];
+    const chatStatus: ConnectionStatus[] = [];
     // Moderator-only accounts have nothing to listen to.
-    if (!streamer.streaming) return { connectors, chats };
+    if (!streamer.streaming) return { connectors, chats, chatStatus };
 
     const chatBot = streamer.settings.chatBot;
-    const addChat = (channel: ChatChannel, platform: Platform, broadcasterId: string) =>
-      chats.push(this.learnModerators(channel, streamer.id, platform, broadcasterId));
+    const addChat = (channel: ChatChannel | false | undefined, platform: Platform, broadcasterId: string) => {
+      const status: ConnectionStatus = { id: `${platform}-bot`, label: `${PLATFORM_LABELS[platform]} chat bot`, state: "off" };
+      if (!chatBot) status.detail = "Turned off in Rules.";
+      else if (!channel) {
+        status.state = "error";
+        status.detail = "This server has no ChatSwarm bot for this platform yet. Mods can still use the queue.";
+      } else {
+        status.state = "connecting";
+        chats.push(this.learnModerators(channel, streamer.id, platform, broadcasterId));
+      }
+      chatStatus.push(status);
+    };
 
     for (const account of streamer.platforms) {
       const token = () => accounts.accessToken(account.platform, account.platformUserId);
@@ -119,17 +145,17 @@ export class Swarms {
             log.child({ streamerId: streamer.id }),
           ),
         );
-        if (chatBot && bots.twitch) addChat(bots.twitch.channel(account.login), "twitch", account.platformUserId);
+        addChat(chatBot && bots.twitch?.channel(account.login), "twitch", account.platformUserId);
       }
       if (account.platform === "youtube") {
         const live = new YouTubeLive(token);
         connectors.push(live);
-        if (chatBot && bots.youtube) addChat(bots.youtube.channel(live), "youtube", account.platformUserId);
+        addChat(chatBot && bots.youtube?.channel(live), "youtube", account.platformUserId);
       }
       if (account.platform === "kick") {
         const broadcasterId = Number(account.platformUserId);
         connectors.push(kickConnector(kickWebhooks, broadcasterId, token));
-        if (chatBot && bots.kick) addChat(bots.kick.channel(broadcasterId), "kick", account.platformUserId);
+        addChat(chatBot && bots.kick?.channel(broadcasterId), "kick", account.platformUserId);
       }
     }
 
@@ -152,7 +178,9 @@ export class Swarms {
       }
     }
 
-    return { connectors, chats };
+    const main = streamer.platforms[0];
+    const pageUrl = main && `${this.deps.publicUrl}/${main.platform}/${main.login.toLowerCase()}`;
+    return { connectors, chats, chatStatus, ...(pageUrl ? { pageUrl } : {}) };
   }
 
   /** Passes chat through unchanged, noting who has a moderator badge on the way. The streamer is not their own mod. */
@@ -199,11 +227,16 @@ export class Swarms {
 interface Connections {
   connectors: Connector[];
   chats: ChatChannel[];
+  /** One entry per platform the streamer connected, whether or not a bot could join. */
+  chatStatus: ConnectionStatus[];
+  pageUrl?: string;
 }
 
 class Running implements Swarm {
-  private connections: Connections = { connectors: [], chats: [] };
+  private connections: Connections = { connectors: [], chats: [], chatStatus: [] };
   private bot: ChatBot | undefined;
+  private readonly statuses = new Map<string, ConnectionStatus>();
+  private agentLastSeen: number | undefined;
 
   constructor(
     public streamer: Streamer,
@@ -215,27 +248,66 @@ class Running implements Swarm {
     return this.streamer.id;
   }
 
-  /** A failing platform is logged and skipped; the others keep working. */
+  status(): ConnectionStatus[] {
+    return [...this.statuses.values(), this.agentStatus()];
+  }
+
+  agentSeen(): void {
+    this.agentLastSeen = Date.now();
+  }
+
+  /** A failing platform is logged and shown on the dashboard; the others keep working. */
   async connect(connections: Connections): Promise<void> {
     this.connections = connections;
+    this.statuses.clear();
     for (const connector of connections.connectors) {
+      const set = (state: ConnectionStatus["state"], detail?: string) =>
+        this.statuses.set(connector.name, { id: connector.name, label: connector.label, state, ...(detail ? { detail } : {}) });
+      set("connecting");
       await connector
         .start((donation) => {
           this.queue.receive(donation).catch((error: unknown) => this.log.error({ error }, "Could not handle donation"));
+        }, set)
+        .then(() => {
+          if (this.statuses.get(connector.name)?.state === "connecting") set("ok");
         })
-        .catch((error: unknown) =>
-          this.log.warn({ error, streamerId: this.streamerId, connector: connector.name }, "Connector failed to start"),
-        );
+        .catch((error: unknown) => {
+          this.log.warn({ error, streamerId: this.streamerId, connector: connector.name }, "Connector failed to start");
+          set("error", shortError(error));
+        });
     }
-    this.bot = new ChatBot(this.queue, connections.chats, this.streamer.settings.rules.keyword);
-    await this.bot
-      .start()
-      .catch((error: unknown) => this.log.warn({ error, streamerId: this.streamerId }, "Chat bot failed to start"));
+
+    for (const status of connections.chatStatus) this.statuses.set(status.id, status);
+    this.bot = new ChatBot(this.queue, connections.chats, this.streamer.settings.rules.keyword, connections.pageUrl);
+    const botState = await this.bot.start().then(
+      () => ({ state: "ok" as const }),
+      (error: unknown) => {
+        this.log.warn({ error, streamerId: this.streamerId }, "Chat bot failed to start");
+        return { state: "error" as const, detail: shortError(error) };
+      },
+    );
+    for (const status of connections.chatStatus) {
+      if (status.state === "connecting") this.statuses.set(status.id, { ...status, ...botState });
+    }
   }
 
   async disconnect(): Promise<void> {
     await this.bot?.stop().catch(() => {});
     await Promise.all(this.connections.connectors.map((connector) => connector.stop().catch(() => {})));
-    this.connections = { connectors: [], chats: [] };
+    this.connections = { connectors: [], chats: [], chatStatus: [] };
   }
+
+  private agentStatus(): ConnectionStatus {
+    const status = { id: "ai", label: "Your AI" };
+    if (this.agentLastSeen === undefined) return { ...status, state: "off", detail: "Not connected yet. See Connect your AI." };
+    const ago = Date.now() - this.agentLastSeen;
+    if (ago < AGENT_TIMEOUT_MS) return { ...status, state: "ok" };
+    return { ...status, state: "off", detail: `Last seen ${Math.round(ago / 60_000)} minutes ago.` };
+  }
+}
+
+/** Errors from platform libraries can be long; the dashboard needs the gist. */
+function shortError(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error);
+  return text.length > 160 ? `${text.slice(0, 157)}...` : text;
 }

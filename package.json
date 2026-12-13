@@ -9,7 +9,7 @@
   ],
   "scripts": {
     "dev": "npm run build -w @chatswarm/web && concurrently -k -n web,server \"npm run watch -w @chatswarm/web\" \"npm run dev -w @chatswarm/server\"",
-    "build": "npm run build -w @chatswarm/web",
+    "build": "npm run build -w @chatswarm/web && npm run build -w @chatswarm/server",
     "start": "npm run start -w @chatswarm/server",
     "test": "vitest run",
     "typecheck": "tsc && tsc -p apps/web",
@@ -18,6 +18,7 @@
   "devDependencies": {
     "@types/node": "^22.10.0",
     "concurrently": "^10.1.0",
+    "esbuild": "^0.28.2",
     "prettier": "^3.10.2",
     "tsx": "^4.19.0",
     "typescript": "^5.7.0",

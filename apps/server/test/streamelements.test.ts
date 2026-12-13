@@ -28,7 +28,10 @@ describe("StreamElements connector", () => {
     process.env.LOG_LEVEL = "silent";
     const donations: Donation[] = [];
     const connector = streamElementsConnector(async () => ({ token: "jwt-token", type: "jwt" }), createLogger());
-    await connector.start((donation) => donations.push(donation));
+    await connector.start(
+      (donation) => donations.push(donation),
+      () => {},
+    );
 
     const socket = FakeSocket.last;
     socket.dispatchEvent(new Event("open"));

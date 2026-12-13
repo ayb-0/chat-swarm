@@ -1,0 +1,32 @@
+import { publicIdea, type Platform, type PublicChannel } from "@chatswarm/core";
+import type { FastifyInstance } from "fastify";
+import { WEB_BUILD } from "../paths.js";
+import type { AppDependencies } from "./app.js";
+
+const PLATFORMS: Platform[] = ["twitch", "kick", "youtube"];
+const SHOWN = 50;
+
+/**
+ * A streamer's public ChatSwarm page, e.g. chatswarm.app/twitch/xqc: what the
+ * swarm is building, what is next and what got built. Viewers land here from
+ * the bot's !swarm reply. Pending and skipped ideas never show.
+ */
+export function registerChannel(app: FastifyInstance, { accounts, swarms }: Pick<AppDependencies, "accounts" | "swarms">): void {
+  const find = async (platform: string, login: string) =>
+    PLATFORMS.includes(platform as Platform) ? accounts.findChannel(platform as Platform, login) : undefined;
+
+  app.get("/api/channel/:platform/:login", async (request, reply) => {
+    const { platform, login } = request.params as { platform: string; login: string };
+    const channel = await find(platform, login);
+    if (!channel) return reply.code(404).send({ error: "No ChatSwarm here" });
+
+    const { queue } = await swarms.get(channel.streamerId);
+    const ideas = queue.list().flatMap((prompt) => publicIdea(prompt) ?? []);
+    const body: PublicChannel = { displayName: channel.displayName, paused: queue.isPaused(), ideas: ideas.slice(0, SHOWN) };
+    return body;
+  });
+
+  for (const platform of PLATFORMS) {
+    app.get(`/${platform}/:login`, async (_request, reply) => reply.sendFile("channel.html", WEB_BUILD));
+  }
+}

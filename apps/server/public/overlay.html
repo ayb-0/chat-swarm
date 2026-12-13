@@ -99,6 +99,44 @@
         animation: pulse 1.2s ease-in-out infinite;
       }
 
+      /* ?view=queue: a small always-on panel instead of alerts. */
+      .queue {
+        display: none;
+        position: absolute;
+        top: 24px;
+        left: 24px;
+        width: 420px;
+        padding: 14px 18px;
+        border-radius: 14px;
+        background: rgba(12, 10, 24, 0.85);
+        border: 1px solid rgba(167, 139, 250, 0.6);
+        box-shadow: 0 0 18px rgba(124, 58, 237, 0.45);
+        font-size: 17px;
+      }
+      .queue.on {
+        display: block;
+      }
+      .queue h3 {
+        margin: 10px 0 4px;
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.5px;
+        color: #a78bfa;
+        text-transform: uppercase;
+      }
+      .queue h3:first-child {
+        margin-top: 0;
+      }
+      .queue p {
+        margin: 2px 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .queue .empty {
+        color: #8f8aa8;
+      }
+
       @keyframes shimmer {
         0% {
           background-position: 0% 50%;
@@ -125,12 +163,18 @@
       </div>
     </div>
     <div class="status" id="status"></div>
+    <div class="queue" id="queue"></div>
 
     <script>
       // Shows a glowing alert when a viewer's idea is approved, and a small
       // status line while the AI builds it. Read-only: uses the overlay key.
       const ALERT_MS = 9000;
-      const key = new URLSearchParams(location.search).get("key") ?? "";
+      const NEXT_SHOWN = 3;
+      const params = new URLSearchParams(location.search);
+      const key = params.get("key") ?? "";
+      const queueView = params.get("view") === "queue";
+      const queueEl = document.getElementById("queue");
+      const prompts = new Map();
       const alertEl = document.getElementById("alert");
       const statusEl = document.getElementById("status");
       const alerts = [];
@@ -149,9 +193,16 @@
         socket.onmessage = (message) => {
           const data = JSON.parse(message.data);
           if (data.type === "snapshot") {
-            data.prompts.forEach((p) => lastStatus.set(p.id, p.status));
+            data.prompts.forEach((p) => {
+              lastStatus.set(p.id, p.status);
+              prompts.set(p.id, p);
+            });
           }
-          if (data.type === "prompt") onPrompt(data.prompt);
+          if (data.type === "prompt") {
+            prompts.set(data.prompt.id, data.prompt);
+            if (!queueView) onPrompt(data.prompt);
+          }
+          if (queueView) renderQueue();
         };
       }
 
@@ -213,6 +264,24 @@
         return div.innerHTML;
       }
 
+      /** "Now building" and "Up next" for the ?view=queue panel. */
+      function renderQueue() {
+        const all = [...prompts.values()];
+        const building = all.filter((p) => p.status === "building" || p.status === "delivered");
+        const next = all
+          .filter((p) => p.status === "approved")
+          .sort((a, b) => a.number - b.number)
+          .slice(0, NEXT_SHOWN);
+        const line = (p) => `<p>#${p.number} ${escape(p.text)}</p>`;
+        queueEl.innerHTML =
+          `<h3>Now building</h3>${building.map(line).join("") || '<p class="empty">Waiting for an idea</p>'}` +
+          `<h3>Up next</h3>${next.map(line).join("") || '<p class="empty">Send !swarm with a tip</p>'}`;
+      }
+
+      if (queueView) {
+        queueEl.classList.add("on");
+        renderQueue();
+      }
       connect();
     </script>
   </body>

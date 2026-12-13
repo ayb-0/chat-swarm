@@ -2,7 +2,7 @@ import { ApiClient } from "@twurple/api";
 import type { AuthProvider } from "@twurple/auth";
 import type { FastifyBaseLogger } from "fastify";
 import type { PlatformUser } from "../moderators.js";
-import type { Connector } from "./connector.js";
+import type { Connector, StatusReport } from "./connector.js";
 
 const REFRESH_MS = 10 * 60_000;
 
@@ -21,20 +21,25 @@ export function twitchModeratorSync(
 ): Connector {
   const api = new ApiClient({ authProvider });
   let timer: NodeJS.Timeout | undefined;
+  let report: StatusReport = () => {};
 
   const sync = async () => {
     try {
       const mods = await api.moderation.getModeratorsPaginated(broadcasterId).getAll();
       await onModerators(mods.map((mod) => ({ id: mod.userId, login: mod.userName })));
+      report("ok");
     } catch (error) {
       log.warn({ error }, "Could not read Twitch moderators; logging in with Twitch again grants access");
+      report("error", "Log in with Twitch again so ChatSwarm can read your mod list.");
     }
   };
 
   return {
     name: "twitch-moderators",
+    label: "Twitch mod list",
 
-    async start() {
+    async start(_onDonation, status) {
+      report = status;
       await sync();
       timer = setInterval(() => void sync(), REFRESH_MS);
     },

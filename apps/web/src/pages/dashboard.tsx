@@ -1,6 +1,18 @@
 import { createRoot } from "react-dom/client";
 import { api } from "../api";
-import { Channels, ConnectAI, DonationTools, ModeratorOnly, Moderators, Obs, Rules, Stats, TryIt } from "../dashboard/sections";
+import {
+  Channels,
+  ConnectAI,
+  DonationTools,
+  ModeratorOnly,
+  Moderators,
+  Obs,
+  PublicPage,
+  Rules,
+  Stats,
+  Status,
+  TryIt,
+} from "../dashboard/sections";
 import { useDashboard } from "../dashboard/use-dashboard";
 import { ThemeToggle } from "../theme";
 import { ToastProvider } from "../toast";
@@ -27,12 +39,14 @@ function DashboardPage() {
         <ModeratorOnly reload={reload} />
       ) : (
         <>
+          <Status />
           <Channels data={data} reload={reload} />
           <DonationTools data={data} reload={reload} />
           <Rules data={data} reload={reload} />
           <ConnectAI links={data.links} />
           <Obs links={data.links} onReset={setLinks} />
           <TryIt links={data.links} />
+          <PublicPage data={data} />
           <Moderators data={data} />
           <Stats />
         </>

@@ -35,6 +35,7 @@ beforeAll(async () => {
     kickWebhooks,
     twitchClient: undefined,
     bots: {},
+    publicUrl: "http://localhost",
     log,
   });
   app = await createApp({
@@ -262,5 +263,69 @@ describe("Moderators", () => {
 
     await moderators.syncFromPlatform(streamer, "twitch", []);
     expect((await moderators.list(streamer)).map((m) => m.login)).toEqual(["trusted"]);
+  });
+});
+
+describe("Status, public page and admin", () => {
+  it("answers the health check", async () => {
+    expect(await (await fetch(`${baseUrl}/health`)).json()).toEqual({ ok: true });
+  });
+
+  it("shows the AI as connected once it calls in with a bearer token", async () => {
+    const { data: me } = await call<Me>("GET", "/api/me");
+    const ai = async () =>
+      (await call<{ connections: { id: string; state: string }[] }>("GET", "/api/status")).data.connections.find(
+        (c) => c.id === "ai",
+      );
+
+    const client = new Client({ name: "header-agent", version: "0.0.0" });
+    const transport = new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`), {
+      requestInit: { headers: { authorization: `Bearer ${keyOf(me.links.mcp)}` } },
+    });
+    await client.connect(transport);
+    expect((await ai())?.state).toBe("ok");
+    await client.close();
+  });
+
+  it("shows approved ideas on the public page, never pending ones", async () => {
+    const [streamer] = await db.query<{ id: string }>("SELECT id FROM streamers WHERE display_name = 'Test streamer'");
+    await db.query(
+      `INSERT INTO platform_accounts (platform, platform_user_id, streamer_id, login, display_name, tokens)
+       VALUES ('twitch', 'public-1', $1, 'TestStreamer', 'TestStreamer', 'unused')`,
+      [streamer!.id],
+    );
+    const { data: me } = await call<Me>("GET", "/api/me");
+    const { data: secret } = await call<Prompt>("POST", "/api/test-prompt", { text: "still pending" });
+    const { data: shown } = await call<Prompt>("POST", "/api/test-prompt", { text: "approved idea" });
+    await call("POST", `/api/queue/${shown.id}/approve?key=${keyOf(me.links.dock)}`, { moderator: "mod" }, false);
+
+    const { status, data } = await call<{ ideas: { number: number; text: string; status: string }[] }>(
+      "GET",
+      "/api/channel/twitch/teststreamer",
+      undefined,
+      false,
+    );
+    expect(status).toBe(200);
+    expect(data.ideas.map((i) => i.text)).toContain("approved idea");
+    expect(data.ideas.map((i) => i.number)).not.toContain(secret.number);
+    expect((await call("GET", "/api/channel/twitch/nobody", undefined, false)).status).toBe(404);
+  });
+
+  it("tells a StreamElements overlay token apart from a JWT", async () => {
+    const [streamer] = await db.query<{ id: string }>("SELECT id FROM streamers WHERE display_name = 'Test streamer'");
+    const id = streamer!.id;
+    await accounts.setDonationTool(id, "streamelements", { kind: "streamelements-token", token: "abcdef0123456789abcdef" });
+    expect((await accounts.donationToolToken(id, "streamelements"))?.type).toBe("apikey");
+    await accounts.setDonationTool(id, "streamelements", {
+      kind: "streamelements-token",
+      token: "eyJhbGci.eyJzdWIi.c2lnbmF0dXJl",
+    });
+    expect((await accounts.donationToolToken(id, "streamelements"))?.type).toBe("jwt");
+  });
+
+  it("keeps the admin page behind the admin key", async () => {
+    expect((await fetch(`${baseUrl}/admin?key=wrong`)).status).toBe(401);
+    const page = await fetch(`${baseUrl}/admin?key=test-admin-key-1234567`);
+    expect(await page.text()).toContain("Test streamer");
   });
 });

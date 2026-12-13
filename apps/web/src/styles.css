@@ -180,6 +180,26 @@ textarea {
 .row .grow {
   flex: 1;
 }
+.state {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.state::before {
+  content: "●";
+  margin-right: 6px;
+}
+.state.ok {
+  color: var(--good);
+}
+.state.connecting {
+  color: var(--warn);
+}
+.state.error {
+  color: var(--bad);
+}
+.state.off {
+  color: var(--muted);
+}
 
 .copy {
   display: flex;

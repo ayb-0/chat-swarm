@@ -1,7 +1,7 @@
-import { timingSafeEqual } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { Platform } from "@chatswarm/core";
 import { streamlabsSocketToken, type BotLogin, type OAuthName, type TokenSet } from "../oauth.js";
+import { sameSecret } from "../secrets.js";
 import type { AppDependencies } from "./app.js";
 import { endSession, sessionStreamerId, startSession } from "./session.js";
 
@@ -28,7 +28,7 @@ export function registerAuth(app: FastifyInstance, deps: AppDependencies): void 
     if (!provider) return reply.code(404).send("This login is not set up on this server.");
     // Bot accounts speak for ChatSwarm in every channel, so only the server owner may connect them.
     if (isBotLogin(provider.name)) {
-      if (!matches(request.query.key ?? "", adminKey)) return reply.code(401).send("Wrong admin key.");
+      if (!sameSecret(request.query.key ?? "", adminKey)) return reply.code(401).send("Wrong admin key.");
     } else if (!PLATFORMS.includes(provider.name) && !sessionStreamerId(request)) {
       return reply.redirect("/");
     }
@@ -133,10 +133,4 @@ function readFlow(
 
 function isBotLogin(name: OAuthName): name is BotLogin {
   return name.endsWith("_bot");
-}
-
-function matches(given: string, expected: string): boolean {
-  const a = Buffer.from(given);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
 }

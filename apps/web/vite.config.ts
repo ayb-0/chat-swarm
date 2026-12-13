@@ -15,6 +15,7 @@ export default defineConfig({
         index: "index.html",
         dashboard: "dashboard.html",
         moderate: "moderate.html",
+        channel: "channel.html",
       },
     },
   },

@@ -107,3 +107,38 @@ export function summarize(prompts: Prompt[]): PromptStats {
       .slice(0, 5),
   };
 }
+
+/**
+ * An idea as anyone may see it on a streamer's public page: only ideas that
+ * moderators let through, with the steps after approval simplified.
+ */
+export interface PublicIdea {
+  number: number;
+  viewer: string;
+  text: string;
+  status: "next" | "building" | "done" | "failed" | "undone";
+}
+
+export interface PublicChannel {
+  displayName: string;
+  paused: boolean;
+  ideas: PublicIdea[];
+}
+
+const PUBLIC_STATUS: Partial<Record<PromptStatus, PublicIdea["status"]>> = {
+  approved: "next",
+  delivered: "next",
+  building: "building",
+  done: "done",
+  undo_requested: "done",
+  undoing: "done",
+  failed: "failed",
+  undone: "undone",
+};
+
+/** The public view of a prompt, or undefined for prompts nobody approved (pending, skipped). */
+export function publicIdea(prompt: Prompt): PublicIdea | undefined {
+  const status = PUBLIC_STATUS[prompt.status];
+  if (!status) return undefined;
+  return { number: prompt.number, viewer: prompt.donation.viewer, text: prompt.text, status };
+}

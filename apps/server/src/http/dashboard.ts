@@ -105,13 +105,16 @@ export function registerDashboard(app: FastifyInstance, deps: AppDependencies): 
     return { links: links(publicUrl, await accounts.resetKeys(streamerId)) };
   });
 
-  /** Fallback for StreamElements while the OAuth app is not approved: the streamer pastes their JWT. */
+  /**
+   * Fallback for StreamElements while the OAuth app is not approved: the
+   * streamer pastes their overlay token (read-only, preferred) or their JWT.
+   */
   app.put("/api/tools/streamelements", async (request, reply) => {
     const streamerId = await requireSession(request, reply);
     if (!streamerId) return;
-    const parsed = z.object({ jwt: z.string().trim().min(20) }).safeParse(request.body);
-    if (!parsed.success) return reply.code(400).send({ error: "That does not look like a StreamElements JWT" });
-    await accounts.setDonationTool(streamerId, "streamelements", { kind: "streamelements-jwt", token: parsed.data.jwt });
+    const parsed = z.object({ token: z.string().trim().min(20) }).safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({ error: "That does not look like a StreamElements token" });
+    await accounts.setDonationTool(streamerId, "streamelements", { kind: "streamelements-token", token: parsed.data.token });
     await swarms.reload(streamerId);
     return { ok: true };
   });
@@ -149,6 +152,13 @@ export function registerDashboard(app: FastifyInstance, deps: AppDependencies): 
       message: `${keyword} ${text}`,
       receivedAt: new Date(),
     });
+  });
+
+  /** How each connection is doing right now. The dashboard polls this. */
+  app.get("/api/status", async (request, reply) => {
+    const streamerId = await requireSession(request, reply);
+    if (!streamerId) return;
+    return { connections: (await swarms.get(streamerId)).status() };
   });
 
   /** Last 30 days. */

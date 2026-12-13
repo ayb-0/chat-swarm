@@ -77,3 +77,20 @@ export interface ModChannel {
   streamerId: string;
   displayName: string;
 }
+
+/**
+ * How one of a streamer's connections is doing, for the dashboard.
+ *   ok          working
+ *   connecting  starting up or reconnecting
+ *   error       not working; `detail` says what to do
+ *   off         turned off or not set up
+ */
+export type ConnectionState = "ok" | "connecting" | "error" | "off";
+
+export interface ConnectionStatus {
+  /** Stable id, e.g. "streamelements", "twitch-bot", "ai". */
+  id: string;
+  label: string;
+  state: ConnectionState;
+  detail?: string;
+}

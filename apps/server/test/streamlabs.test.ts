@@ -28,7 +28,10 @@ describe("Streamlabs connector", () => {
     vi.stubGlobal("WebSocket", FakeSocket);
     const donations: Donation[] = [];
     const connector = streamlabsConnector("socket-token");
-    await connector.start((donation) => donations.push(donation));
+    await connector.start(
+      (donation) => donations.push(donation),
+      () => {},
+    );
 
     const socket = FakeSocket.last;
     expect(socket.url).toContain("token=socket-token");

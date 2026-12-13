@@ -21,7 +21,10 @@ async function startedConnector() {
   );
   const donations: Donation[] = [];
   const webhook = new KickWebhooks();
-  await kickConnector(webhook, 42, async () => "token").start((donation) => donations.push(donation));
+  await kickConnector(webhook, 42, async () => "token").start(
+    (donation) => donations.push(donation),
+    () => {},
+  );
   return { webhook, donations };
 }
 

@@ -12,15 +12,16 @@ import { keepConnected, type Connector } from "./connector.js";
  * become test prompts, so streamers can try ChatSwarm without spending money.
  */
 export function streamElementsConnector(
-  getToken: () => Promise<{ token: string; type: "jwt" | "oauth2" }>,
+  getToken: () => Promise<{ token: string; type: "jwt" | "apikey" | "oauth2" }>,
   log: FastifyBaseLogger,
 ): Connector {
   let connection: { stop(): void } | undefined;
 
   return {
     name: "streamelements",
+    label: "StreamElements tips",
 
-    async start(onDonation) {
+    async start(onDonation, status) {
       connection = keepConnected(({ opened, closed }) => {
         const socket = new WebSocket("wss://astro.streamelements.com");
         socket.addEventListener("open", async () => {
@@ -40,8 +41,14 @@ export function streamElementsConnector(
           const message = JSON.parse(String(event.data)) as AstroMessage;
           // The answer to a subscribe: tells whether the token was accepted.
           if (message.type === "response") {
-            if (message.error) log.warn({ error: message.error }, "StreamElements refused the subscription");
-            else log.info(`StreamElements: listening on ${(message.data as { topic?: string } | undefined)?.topic}`);
+            const topic = (message.data as { topic?: string } | undefined)?.topic;
+            if (message.error) {
+              log.warn({ error: message.error }, "StreamElements refused the subscription");
+              status("error", "StreamElements refused your token. Paste it again in Tip services.");
+            } else {
+              log.info(`StreamElements: listening on ${topic}`);
+              if (topic === "channel.tips") status("ok");
+            }
             return;
           }
           if (message.type !== "message") return;
@@ -73,7 +80,10 @@ export function streamElementsConnector(
           }
         });
 
-        socket.addEventListener("close", closed);
+        socket.addEventListener("close", () => {
+          status("connecting", "Reconnecting to StreamElements");
+          closed();
+        });
         return socket;
       });
     },

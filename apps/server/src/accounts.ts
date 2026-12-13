@@ -15,13 +15,14 @@ export type StreamerKeys = Record<KeyKind, string>;
 /** How a donation tool was connected. */
 export type ToolCredentials =
   | { kind: "streamlabs-socket"; token: string }
-  | { kind: "streamelements-jwt"; token: string }
+  /** Pasted by the streamer: an overlay token or a JWT. Older rows used "streamelements-jwt". */
+  | { kind: "streamelements-token" | "streamelements-jwt"; token: string }
   | { kind: "streamelements-oauth"; tokens: TokenSet };
 
 /** A ready-to-use token for a donation tool's live connection. */
 export interface ToolToken {
   token: string;
-  type: "socket" | "jwt" | "oauth2";
+  type: "socket" | "jwt" | "apikey" | "oauth2";
 }
 
 export interface BotAccount {
@@ -202,6 +203,16 @@ export class Accounts {
     await this.db.query("DELETE FROM donation_tools WHERE streamer_id = $1 AND tool = $2", [streamerId, tool]);
   }
 
+  /** The streaming account behind a public channel name, e.g. twitch/xqc. */
+  async findChannel(platform: Platform, login: string): Promise<{ streamerId: string; displayName: string } | undefined> {
+    const [row] = await this.db.query<{ streamer_id: string; display_name: string }>(
+      `SELECT p.streamer_id, p.display_name FROM platform_accounts p JOIN streamers s ON s.id = p.streamer_id
+       WHERE p.platform = $1 AND lower(p.login) = lower($2) AND s.streaming`,
+      [platform, login],
+    );
+    return row && { streamerId: row.streamer_id, displayName: row.display_name };
+  }
+
   /** A token for the tool's live connection, refreshing OAuth tokens when needed. */
   async donationToolToken(streamerId: string, tool: DonationTool): Promise<ToolToken | undefined> {
     const [row] = await this.db.query<{ secret: string }>(
@@ -215,8 +226,9 @@ export class Accounts {
     switch (credentials.kind) {
       case "streamlabs-socket":
         return { token: credentials.token, type: "socket" };
+      case "streamelements-token":
       case "streamelements-jwt":
-        return { token: credentials.token, type: "jwt" };
+        return { token: credentials.token, type: isJwt(credentials.token) ? "jwt" : "apikey" };
       case "streamelements-oauth": {
         const fresh = await this.refreshIfNeeded("streamelements", credentials.tokens);
         if (fresh !== credentials.tokens)
@@ -263,4 +275,9 @@ export class Accounts {
     if (!oauth || !tokens.expiresAt || tokens.expiresAt > Date.now() + 60_000) return tokens;
     return oauth.refresh(tokens);
   }
+}
+
+/** A JWT has three dot-separated parts; a StreamElements overlay token does not. */
+function isJwt(token: string): boolean {
+  return token.split(".").length === 3;
 }

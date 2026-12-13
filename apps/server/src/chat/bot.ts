@@ -21,6 +21,8 @@ export class ChatBot {
     private readonly queue: PromptQueue,
     private readonly channels: ChatChannel[],
     private readonly keyword: string,
+    /** The streamer's public ChatSwarm page, shared when someone asks what !swarm is. */
+    private readonly pageUrl?: string,
   ) {}
 
   async start(): Promise<void> {
@@ -73,8 +75,9 @@ export class ChatBot {
   private explain(): void {
     if (Date.now() - this.lastExplained < EXPLAIN_COOLDOWN_MS) return;
     this.lastExplained = Date.now();
+    const page = this.pageUrl ? ` What's building: ${this.pageUrl}` : "";
     this.say(
-      `Donate, cheer or Super Chat with "${this.keyword} your idea" and the AI might build it live. Ideas are not guaranteed.`,
+      `Donate, cheer or Super Chat with "${this.keyword} your idea" and the AI might build it live. Ideas are not guaranteed.${page}`,
     );
   }
 

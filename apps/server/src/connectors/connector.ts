@@ -1,13 +1,22 @@
 import type { Donation } from "@chatswarm/core";
 
 /**
+ * How a connector tells the dashboard it is doing, beyond starting at all.
+ * Connectors that cannot tell need not call it: starting without an error
+ * counts as "ok".
+ */
+export type StatusReport = (state: "ok" | "connecting" | "error", detail?: string) => void;
+
+/**
  * A live source of donations. Each connector hides one platform's protocol,
  * authentication and reconnects, and reports every donation in the shared
  * `Donation` shape. Adding a platform means adding one connector.
  */
 export interface Connector {
   readonly name: string;
-  start(onDonation: (donation: Donation) => void): Promise<void>;
+  /** What the streamer sees on the dashboard, e.g. "Twitch bits". */
+  readonly label: string;
+  start(onDonation: (donation: Donation) => void, status: StatusReport): Promise<void>;
   stop(): Promise<void>;
 }
 

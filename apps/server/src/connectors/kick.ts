@@ -112,6 +112,7 @@ export function kickConnector(webhooks: KickWebhooks, broadcasterUserId: number,
 
   return {
     name: "kick",
+    label: "Kick Kicks",
 
     async start(onDonation) {
       stopListening = webhooks.listen(broadcasterUserId, onDonation);

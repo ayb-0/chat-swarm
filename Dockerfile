@@ -13,4 +13,4 @@ RUN npm run build
 
 ENV NODE_ENV=production
 EXPOSE 3000
-CMD ["npx", "tsx", "apps/server/src/index.ts"]
+CMD ["node", "--enable-source-maps", "apps/server/dist/index.js"]

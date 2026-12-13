@@ -14,6 +14,7 @@ import { createSafetyCheck } from "./safety.js";
 import { Secrets } from "./secrets.js";
 import { Swarms } from "./swarms.js";
 import { Moderators } from "./moderators.js";
+import { keepDataTidy } from "./retention.js";
 
 const config = loadConfig();
 const db = await openDatabase(config.databaseUrl, join(config.localDataDir, "db"));
@@ -47,9 +48,11 @@ const swarms = new Swarms({
   kickWebhooks,
   twitchClient: config.oauth.twitch,
   bots,
+  publicUrl: config.publicUrl,
   log,
 });
 await swarms.startAll();
+keepDataTidy(db, log);
 
 const app = await createApp({
   db,
