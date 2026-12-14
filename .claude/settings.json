@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "attribution": { "commit": "", "pr": "", "sessionUrl": false },
+  "permissions": {
+    "allow": ["Bash(npm install)", "Bash(npm test)", "Bash(npm run test *)", "Bash(npm run typecheck)", "Bash(npm run build)", "Bash(npx prettier *)", "Bash(git status)", "Bash(git diff *)", "Bash(git log *)", "Bash(git fetch *)", "Bash(git add *)", "Bash(git commit *)", "mcp__playwright"],
+    "ask": ["Bash(git push *)"],
+    "deny": ["Read(./.env)", "Read(./.env.*)"]
+  }
+}
