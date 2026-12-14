@@ -330,3 +330,19 @@ describe("Status, public page and admin", () => {
     expect(await page.text()).toContain("Test streamer");
   });
 });
+
+// Last, because it creates a second "Test streamer" that earlier tests would not expect.
+describe("Abuse limits", () => {
+  it("limits free test ideas per account", async () => {
+    // A fresh account, so earlier tests do not use up its budget.
+    const login = await fetch(`${baseUrl}/auth/dev`, { redirect: "manual" });
+    const other = login.headers.get("set-cookie")!.split(";")[0]!;
+    const send = (path: string, body: unknown) =>
+      fetch(`${baseUrl}${path}`, { method: "POST", headers: { "content-type": "application/json", cookie: other }, body: JSON.stringify(body) });
+
+    expect((await send("/api/test-prompt", {})).status).toBe(400);
+    expect((await send("/api/rehearsal", {})).status).toBe(200);
+    for (let i = 0; i < 20; i++) expect((await send("/api/test-prompt", { text: `idea ${i}` })).status).toBe(200);
+    expect((await send("/api/test-prompt", { text: "one too many" })).status).toBe(429);
+  });
+});

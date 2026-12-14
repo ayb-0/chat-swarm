@@ -36,6 +36,15 @@ const REHEARSAL: [viewer: string, idea: string][] = [
 const REHEARSAL_GAP_MS = 3000;
 
 /**
+ * Test ideas are free and each one may cost an AI safety check, so anyone
+ * with an account could otherwise run up the server's Anthropic bill. Enough
+ * for a few rehearsals in a row.
+ */
+const TEST_IDEAS_PER_WINDOW = 30;
+const TEST_WINDOW_MS = 10 * 60_000;
+const TOO_MANY_TESTS = "That's a lot of test ideas. Try again in a few minutes.";
+
+/**
  * The API behind the dashboard. Everything except /api/features needs a
  * logged-in session.
  */
@@ -154,7 +163,16 @@ export function registerDashboard(app: FastifyInstance, deps: AppDependencies): 
     return { ok: true };
   });
 
-  /** Sends a prompt through the whole chain, to check the setup before going live. Free and unlimited. */
+  /** When each account sent its recent test ideas, oldest first. */
+  const testsSent = new Map<string, number[]>();
+  /** Counts `count` test ideas against the account's budget. False, and nothing counted, if they do not fit. */
+  const takeTestBudget = (streamerId: string, count: number): boolean => {
+    const recent = (testsSent.get(streamerId) ?? []).filter((at) => at > Date.now() - TEST_WINDOW_MS);
+    if (recent.length + count > TEST_IDEAS_PER_WINDOW) return false;
+    testsSent.set(streamerId, [...recent, ...Array<number>(count).fill(Date.now())]);
+    return true;
+  };
+
   /** A free prompt that goes through the whole chain, marked as a test so it never counts in stats. */
   const sendTestPrompt = async (streamerId: string, text: string, viewer = "ChatSwarmTest") => {
     const swarm = await swarms.get(streamerId);
@@ -172,8 +190,10 @@ export function registerDashboard(app: FastifyInstance, deps: AppDependencies): 
   app.post("/api/test-prompt", async (request, reply) => {
     const streamerId = await requireSession(request, reply);
     if (!streamerId) return;
-    const { text } = z.object({ text: z.string().min(1).max(300) }).parse(request.body);
-    return sendTestPrompt(streamerId, text);
+    const parsed = z.object({ text: z.string().min(1).max(300) }).safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({ error: "Type an idea first" });
+    if (!takeTestBudget(streamerId, 1)) return reply.code(429).send({ error: TOO_MANY_TESTS });
+    return sendTestPrompt(streamerId, parsed.data.text);
   });
 
   /**
@@ -185,6 +205,7 @@ export function registerDashboard(app: FastifyInstance, deps: AppDependencies): 
     const streamerId = await requireSession(request, reply);
     if (!streamerId) return;
     if (rehearsing.has(streamerId)) return reply.code(409).send({ error: "A rehearsal is already running" });
+    if (!takeTestBudget(streamerId, REHEARSAL.length)) return reply.code(429).send({ error: TOO_MANY_TESTS });
     rehearsing.add(streamerId);
     REHEARSAL.forEach(([viewer, text], index) =>
       setTimeout(() => {
