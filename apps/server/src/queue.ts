@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 import { randomUUID } from "node:crypto";
 import {
   canMove,
+  cleanViewerName,
   extractPrompt,
   findBlockedWord,
   type Actor,
@@ -86,12 +87,14 @@ export class PromptQueue {
    * Turns a donation into a prompt if it has the keyword and meets the minimum.
    * Returns null for normal donations, donations already seen, and donations
    * from blocked viewers (they stay normal donations; nobody sees the idea).
+   * The viewer's name is cleaned here, so nothing downstream sees the raw one.
    */
-  async receive(donation: Donation): Promise<Prompt | null> {
+  async receive(received: Donation): Promise<Prompt | null> {
     const settings = this.options.settings();
-    const text = extractPrompt(donation, settings.rules);
+    const text = extractPrompt(received, settings.rules);
     if (!text) return null;
-    if (!(await this.options.store.markSeen(`${donation.source}:${donation.id}`))) return null;
+    if (!(await this.options.store.markSeen(`${received.source}:${received.id}`))) return null;
+    const donation = { ...received, viewer: cleanViewerName(received.viewer, settings.rules.blockedWords) };
     if (this.blocked.has(donation.viewer.toLowerCase())) return null;
 
     const safety: SafetyVerdict = findBlockedWord(text, settings.rules.blockedWords)

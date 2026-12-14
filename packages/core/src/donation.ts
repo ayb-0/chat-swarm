@@ -60,6 +60,21 @@ export function findBlockedWord(text: string, blockedWords: string[]): string | 
   return blockedWords.find((word) => word.trim() && lower.includes(word.trim().toLowerCase()));
 }
 
+/** Longest viewer name shown anywhere. Twitch and Kick names fit; free-text tip names get cut. */
+const MAX_VIEWER_NAME = 25;
+
+/**
+ * The viewer's name as chat, the overlay, the public page and the AI see it.
+ * Tip services let viewers type any name, so it is untrusted text like the
+ * idea itself, but nobody moderates it. Only letters, digits, "_" and "-"
+ * are kept: no links, tags, commands or invisible characters. A name that
+ * ends up empty or contains a blocked word becomes "Anonymous".
+ */
+export function cleanViewerName(name: string, blockedWords: string[]): string {
+  const clean = name.normalize("NFKC").replace(/[^\p{L}\p{N}_-]/gu, "").slice(0, MAX_VIEWER_NAME);
+  return clean && !findBlockedWord(clean, blockedWords) ? clean : "Anonymous";
+}
+
 /**
  * Returns the viewer's prompt if this donation should become one, or null if it
  * is a normal donation (no keyword, empty prompt, or below the minimum).

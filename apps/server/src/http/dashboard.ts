@@ -156,7 +156,7 @@ export function registerDashboard(app: FastifyInstance, deps: AppDependencies): 
 
   /** Sends a prompt through the whole chain, to check the setup before going live. Free and unlimited. */
   /** A free prompt that goes through the whole chain, marked as a test so it never counts in stats. */
-  const sendTestPrompt = async (streamerId: string, text: string, viewer = "ChatSwarm test") => {
+  const sendTestPrompt = async (streamerId: string, text: string, viewer = "ChatSwarmTest") => {
     const swarm = await swarms.get(streamerId);
     const { keyword } = (await accounts.get(streamerId))!.settings.rules;
     return swarm.queue.receive({
