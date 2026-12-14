@@ -94,7 +94,7 @@ function Landing() {
 
       <section className="home-hero">
         <div>
-          <h1>Let chat cook.</h1>
+          <h1>Let chat FUCKING SWARM ITT</h1>
           <p className="home-lead">
             Your viewers throw ideas at your AI with <code>!swarm</code> and a tip. Mods filter the slop, your AI builds the rest
             live on stream, and every idea pays.
@@ -129,7 +129,7 @@ function Landing() {
         <div>
           <h2>Built for vibecoding streams</h2>
           <p className="home-lead">
-            You're already building live with an AI. ChatSwarm hands chat the keyboard, with a tip as the entry fee and your mods
+            You're already ZERGING live with an AI. ChatSwarm hands chat the keyboard, with a tip as the entry fee and your mods
             as the bouncers.
           </p>
         </div>
