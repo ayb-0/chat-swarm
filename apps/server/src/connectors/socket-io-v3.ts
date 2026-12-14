@@ -14,6 +14,8 @@ export interface SocketIoHandlers {
   opened(emit: (name: string, data: unknown) => void): void;
   event(name: string, data: unknown): void;
   closed(): void;
+  /** A packet that could not be read or handled. It is skipped; the connection stays open. */
+  invalid(error: unknown): void;
 }
 
 /** `url` is the server's origin, e.g. wss://sockets.streamlabs.com, plus optional query parameters. */
@@ -28,7 +30,14 @@ export function openSocketIoV3(url: string, handlers: SocketIoHandlers): { close
   const emit = (name: string, data: unknown) => socket.send(`42${JSON.stringify([name, data])}`);
 
   socket.addEventListener("message", (message) => {
-    const packet = String(message.data);
+    // A throw inside a socket listener would crash the whole server.
+    try {
+      handle(String(message.data));
+    } catch (error) {
+      handlers.invalid(error);
+    }
+  });
+  const handle = (packet: string) => {
     if (packet.startsWith("0")) {
       const { pingInterval } = JSON.parse(packet.slice(1)) as { pingInterval: number };
       pinger = setInterval(() => socket.send("2"), pingInterval);
@@ -38,7 +47,7 @@ export function openSocketIoV3(url: string, handlers: SocketIoHandlers): { close
       const [name, data] = JSON.parse(packet.slice(2)) as [string, unknown];
       handlers.event(name, data);
     }
-  });
+  };
   socket.addEventListener("close", () => {
     clearInterval(pinger);
     handlers.closed();

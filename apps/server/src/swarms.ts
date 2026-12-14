@@ -163,7 +163,7 @@ export class Swarms {
       const token = () => accounts.donationToolToken(streamer.id, tool);
       if (tool === "streamlabs") {
         const socketToken = (await token())?.token;
-        if (socketToken) connectors.push(streamlabsConnector(socketToken));
+        if (socketToken) connectors.push(streamlabsConnector(socketToken, log.child({ streamerId: streamer.id })));
       } else {
         connectors.push(
           streamElementsConnector(

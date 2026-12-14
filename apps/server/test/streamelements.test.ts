@@ -73,4 +73,34 @@ describe("StreamElements connector", () => {
     ]);
     await connector.stop();
   });
+
+  it("skips messages it cannot read instead of crashing", async () => {
+    vi.stubGlobal("WebSocket", FakeSocket);
+    process.env.LOG_LEVEL = "silent";
+    const donations: Donation[] = [];
+    const connector = streamElementsConnector(async () => ({ token: "jwt-token", type: "jwt" }), createLogger());
+    await connector.start(
+      (donation) => donations.push(donation),
+      () => {},
+    );
+    const socket = FakeSocket.last;
+    const crashes: unknown[] = [];
+    const onCrash = (error: unknown) => crashes.push(error);
+    process.on("uncaughtException", onCrash);
+
+    socket.dispatchEvent(Object.assign(new Event("message"), { data: "not json" }));
+    // A tip without a user, a shape StreamElements has never promised not to send.
+    socket.receive({ type: "message", topic: "channel.tips", data: { _id: "t2", donation: { amount: 5 } } });
+    socket.receive({
+      type: "message",
+      topic: "channel.tips",
+      data: { _id: "t3", donation: { user: { username: "ok" }, amount: 5, currency: "usd", message: "!swarm hi" } },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    process.off("uncaughtException", onCrash);
+
+    expect(crashes).toEqual([]);
+    expect(donations.map((d) => d.id)).toEqual(["t3"]);
+    await connector.stop();
+  });
 });

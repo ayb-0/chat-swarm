@@ -1,3 +1,4 @@
+import type { FastifyBaseLogger } from "fastify";
 import { keepConnected, type Connector } from "./connector.js";
 import { openSocketIoV3 } from "./socket-io-v3.js";
 
@@ -8,7 +9,7 @@ import { openSocketIoV3 } from "./socket-io-v3.js";
  * Bits and other Twitch events that Streamlabs relays are ignored because the
  * Twitch connector receives them directly.
  */
-export function streamlabsConnector(socketToken: string): Connector {
+export function streamlabsConnector(socketToken: string, log: FastifyBaseLogger): Connector {
   let connection: { stop(): void } | undefined;
 
   return {
@@ -20,6 +21,7 @@ export function streamlabsConnector(socketToken: string): Connector {
         openSocketIoV3(`wss://sockets.streamlabs.com/?token=${encodeURIComponent(socketToken)}`, {
           opened: () => (opened(), status("ok")),
           closed: () => (status("connecting", "Reconnecting to Streamlabs"), closed()),
+          invalid: (error) => log.warn({ error }, "Streamlabs: skipped a message it could not read"),
           event(name, data) {
             const event = data as StreamlabsEvent;
             if (name !== "event" || event.type !== "donation" || event.for) return;

@@ -31,6 +31,9 @@ if (config.oauth.kick) oauth.kick_bot = oauthProvider("kick_bot", config.oauth.k
 const accounts = new Accounts(db, new Secrets(config.encryptionKey), oauth);
 const moderators = new Moderators(db);
 const log = createLogger();
+// A forgotten rejection somewhere (a failed token save, say) must not stop
+// every streamer's swarm mid-stream. Node would exit on it by default.
+process.on("unhandledRejection", (error) => log.error({ error }, "Unhandled rejection"));
 const kickWebhooks = new KickWebhooks(log);
 
 const bots: Bots = {

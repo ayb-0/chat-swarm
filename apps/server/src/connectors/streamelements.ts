@@ -38,7 +38,16 @@ export function streamElementsConnector(
         });
 
         socket.addEventListener("message", (event) => {
-          const message = JSON.parse(String(event.data)) as AstroMessage;
+          // A throw inside a socket listener would crash the whole server, so
+          // a message we cannot read is logged and skipped.
+          try {
+            handle(JSON.parse(String(event.data)) as AstroMessage);
+          } catch (error) {
+            log.warn({ error }, "StreamElements: skipped a message it could not read");
+          }
+        });
+
+        const handle = (message: AstroMessage) => {
           // The answer to a subscribe: tells whether the token was accepted.
           if (message.type === "response") {
             const topic = (message.data as { topic?: string } | undefined)?.topic;
@@ -78,7 +87,7 @@ export function streamElementsConnector(
               receivedAt: new Date(),
             });
           }
-        });
+        };
 
         socket.addEventListener("close", () => {
           status("connecting", "Reconnecting to StreamElements");
