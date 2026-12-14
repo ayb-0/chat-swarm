@@ -77,13 +77,25 @@ export class Moderators {
     );
   }
 
-  /** Channels this account may moderate, through any of its platform logins. Not its own. */
+  /**
+   * Channels this account may moderate, through any of its platform logins. Not its own.
+   *
+   * A mod the streamer typed in by name is tied to the first account that
+   * logs in with that name. From then on only that account matches, so a
+   * renamed mod keeps access and whoever takes the old name does not get it.
+   */
   async channelsFor(accountId: string): Promise<ModChannel[]> {
+    await this.db.query(
+      `UPDATE moderators m SET platform_user_id = pa.platform_user_id
+       FROM platform_accounts pa
+       WHERE pa.streamer_id = $1 AND m.platform = pa.platform
+         AND m.platform_user_id IS NULL AND m.login = lower(pa.login)`,
+      [accountId],
+    );
     return this.db.query<ModChannel>(
       `SELECT DISTINCT s.id AS "streamerId", s.display_name AS "displayName"
        FROM platform_accounts pa
-       JOIN moderators m ON m.platform = pa.platform
-         AND (m.platform_user_id = pa.platform_user_id OR m.login = lower(pa.login))
+       JOIN moderators m ON m.platform = pa.platform AND m.platform_user_id = pa.platform_user_id
        JOIN streamers s ON s.id = m.streamer_id
        WHERE pa.streamer_id = $1 AND s.streaming AND s.id <> $1
        ORDER BY s.display_name`,

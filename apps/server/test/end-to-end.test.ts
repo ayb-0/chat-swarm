@@ -264,6 +264,25 @@ describe("Moderators", () => {
     expect((await as(mod.cookie, "POST", `/api/queue/pause?channel=${channel}`)).status).toBe(403);
   });
 
+  it("ties a mod added by name to their account, so a rename keeps access and the old name gives none", async () => {
+    const { data: me } = await call<{ streamer: { id: string } }>("GET", "/api/me");
+    const channel = me.streamer.id;
+    await call("POST", "/api/moderators", { platform: "twitch", login: "renamer" });
+    const mod = await modSession("renamer");
+    expect((await as(mod.cookie, "POST", `/api/queue/pause?channel=${channel}`)).status).toBe(200);
+
+    // The mod renames; someone else then takes the old name.
+    await db.query("UPDATE platform_accounts SET login = 'renamed' WHERE platform_user_id = 'id-renamer'");
+    const squatter = await accounts.login("twitch", { id: "id-squatter", login: "renamer", displayName: "renamer" }, tokens, undefined, {
+      asModerator: true,
+    });
+    const squatterCookie = `chatswarm_session=${encodeURIComponent(app.signCookie(squatter))}`;
+
+    expect((await as(mod.cookie, "POST", `/api/queue/pause?channel=${channel}`)).status).toBe(200);
+    expect((await as(squatterCookie, "POST", `/api/queue/pause?channel=${channel}`)).status).toBe(403);
+    expect((await call("POST", `/api/queue/resume?channel=${channel}`)).status).toBe(200);
+  });
+
   it("learns mods from chat badges and the platform list, but never overrides a manual choice", async () => {
     const streamer = await accounts.create("Badge streamer");
     const kickMod = { id: "k1", login: "KickMod" };
