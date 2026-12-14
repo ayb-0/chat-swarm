@@ -1,4 +1,4 @@
-import type { Donation } from "./donation.js";
+import type { Donation, Money } from "./donation.js";
 
 /**
  * A viewer's idea on its way to the streamer's AI.
@@ -144,4 +144,34 @@ export function publicIdea(prompt: Prompt): PublicIdea | undefined {
   const status = PUBLIC_STATUS[prompt.status];
   if (!status) return undefined;
   return { number: prompt.number, viewer: prompt.donation.viewer, text: prompt.text, status };
+}
+
+/**
+ * An idea as the OBS overlay sees it. The overlay key sits in OBS and may end
+ * up on stream, so it only gets ideas a moderator (or AI-reviewed
+ * auto-approve) let through: no pending or blocked ideas, safety notes,
+ * moderator names or raw donation messages.
+ */
+export type OverlayIdea =
+  | {
+      id: string;
+      number: number;
+      status: Exclude<PromptStatus, "pending" | "skipped">;
+      text: string;
+      viewer: string;
+      money: Money;
+      /** It went to the AI before and came back after a lost delivery; its alert already played. */
+      wasDelivered: boolean;
+    }
+  /** Skipped after approval: just enough for the overlay to drop it. */
+  | { id: string; number: number; status: "skipped" };
+
+/** The overlay's view of a prompt, or undefined for prompts that were never approved. */
+export function overlayIdea(prompt: Prompt): OverlayIdea | undefined {
+  const { id, number, status, text, history } = prompt;
+  if (!history.some((change) => change.status === "approved")) return undefined;
+  if (status === "skipped") return { id, number, status };
+  if (status === "pending") return undefined;
+  const { viewer, money } = prompt.donation;
+  return { id, number, status, text, viewer, money, wasDelivered: history.some((change) => change.status === "delivered") };
 }

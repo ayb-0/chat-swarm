@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
-import type { Actor } from "@chatswarm/core";
+import { overlayIdea, type Actor, type Prompt } from "@chatswarm/core";
 import type { KeyKind } from "../accounts.js";
 import type { Swarm } from "../swarms.js";
 import type { AppDependencies } from "./app.js";
@@ -11,6 +11,8 @@ interface Access {
   swarm: Swarm;
   /** Logged-in moderators act under their own name; key holders type one in. */
   name: string | undefined;
+  /** The overlay key: read-only, and only sees approved ideas. */
+  overlay: boolean;
 }
 
 /**
@@ -27,14 +29,15 @@ export function registerLive(app: FastifyInstance, { accounts, moderators, swarm
     const { key, channel } = request.query as { key?: string; channel?: string };
     if (key) {
       const found = await accounts.findByKey(key);
-      return found && allowed.includes(found.kind) ? { swarm: await swarms.get(found.streamerId), name: undefined } : undefined;
+      if (!found || !allowed.includes(found.kind)) return undefined;
+      return { swarm: await swarms.get(found.streamerId), name: undefined, overlay: found.kind === "overlay" };
     }
 
     const accountId = sessionStreamerId(request);
     if (!channel || !accountId || !allowed.includes("moderator")) return undefined;
     if (!(await moderators.canModerate(accountId, channel))) return undefined;
     const account = await accounts.get(accountId);
-    return account && { swarm: await swarms.get(channel), name: account.displayName };
+    return account && { swarm: await swarms.get(channel), name: account.displayName, overlay: false };
   };
 
   app.get("/live", { websocket: true }, async (socket, request) => {
@@ -42,8 +45,14 @@ export function registerLive(app: FastifyInstance, { accounts, moderators, swarm
     if (!access) return socket.close(4401, "No access to this queue");
 
     const { queue } = access.swarm;
-    socket.send(JSON.stringify({ type: "snapshot", prompts: queue.list(), paused: queue.isPaused() }));
-    const unsubscribe = queue.onChange((change) => socket.send(JSON.stringify(change)));
+    // Moderators see everything; the overlay only what was let through.
+    const view = access.overlay ? overlayIdea : (prompt: Prompt) => prompt;
+    socket.send(JSON.stringify({ type: "snapshot", prompts: queue.list().flatMap((p) => view(p) ?? []), paused: queue.isPaused() }));
+    const unsubscribe = queue.onChange((change) => {
+      if (change.type === "paused") return socket.send(JSON.stringify(change));
+      const prompt = view(change.prompt);
+      if (prompt) socket.send(JSON.stringify({ type: "prompt", prompt }));
+    });
     socket.on("close", unsubscribe);
   });
 

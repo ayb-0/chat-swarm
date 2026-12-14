@@ -170,6 +170,25 @@ describe("ChatSwarm end to end", () => {
     expect(response.status).toBe(401);
   });
 
+  it("shows the overlay only approved ideas, without moderation details", async () => {
+    const { data: me } = await call<Me>("GET", "/api/me");
+    const { data: pending } = await call<Prompt>("POST", "/api/test-prompt", { text: "nobody approved me" });
+    const { data: shown } = await call<Prompt>("POST", "/api/test-prompt", { text: "approved for the overlay" });
+    await call("POST", `/api/queue/${shown.id}/approve?key=${keyOf(me.links.dock)}`, { moderator: "a_mod" }, false);
+
+    const socket = new WebSocket(`${baseUrl.replace("http", "ws")}/live?key=${keyOf(me.links.overlay)}`);
+    const snapshot = await new Promise<{ prompts: Record<string, unknown>[] }>((resolve) =>
+      socket.addEventListener("message", (event) => resolve(JSON.parse(String(event.data)))),
+    );
+    socket.close();
+
+    const ids = snapshot.prompts.map((p) => p.id);
+    expect(ids).toContain(shown.id);
+    expect(ids).not.toContain(pending.id);
+    expect(JSON.stringify(snapshot)).not.toContain("a_mod");
+    expect(snapshot.prompts.every((p) => !("safety" in p) && !("history" in p))).toBe(true);
+  });
+
   it("saves rules and applies them to new prompts", async () => {
     const { data: me } = await call<Me>("GET", "/api/me");
     const settings = {
