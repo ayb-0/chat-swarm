@@ -94,7 +94,7 @@ function Landing() {
 
       <section className="home-hero">
         <div>
-          <h1>Let chat FUCKING SWARM ITT</h1>
+          <h1>Let chat FUCKING SWARM IT</h1>
           <p className="home-lead">
             Your viewers throw ideas at your AI with <code>!swarm</code> and a tip. Mods filter the slop, your AI builds the rest
             live on stream, and every idea pays.
