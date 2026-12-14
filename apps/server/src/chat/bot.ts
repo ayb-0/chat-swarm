@@ -20,7 +20,8 @@ export class ChatBot {
   constructor(
     private readonly queue: PromptQueue,
     private readonly channels: ChatChannel[],
-    private readonly keyword: string,
+    /** Read on every use, so a new keyword applies without reconnecting chat. */
+    private readonly keyword: () => string,
     /** The streamer's public ChatSwarm page, shared when someone asks what !swarm is. */
     private readonly pageUrl?: string,
   ) {}
@@ -29,7 +30,7 @@ export class ChatBot {
     await Promise.all(this.channels.map((channel) => channel.connect((message) => this.handle(message))));
     this.unsubscribe = this.queue.onChange((change) => {
       if (change.type === "paused") return this.say(change.paused ? "Swarm paused." : "Swarm is back.");
-      const announcement = announce(change.prompt, this.keyword, this.queue.position(change.prompt.id));
+      const announcement = announce(change.prompt, this.keyword(), this.queue.position(change.prompt.id));
       if (announcement) this.say(announcement);
     });
   }
@@ -42,7 +43,7 @@ export class ChatBot {
   private handle({ user, isModerator, text }: ChatMessage): void {
     const [command, argument] = text.trim().toLowerCase().split(/\s+/);
 
-    if (command === this.keyword.toLowerCase()) return this.explain();
+    if (command === this.keyword().toLowerCase()) return this.explain();
     if (!isModerator) return;
 
     const by = { kind: "moderator", name: user } as const;
@@ -86,7 +87,7 @@ export class ChatBot {
     this.lastExplained = Date.now();
     const page = this.pageUrl ? ` What's building: ${this.pageUrl}` : "";
     this.say(
-      `Donate, cheer or Super Chat with "${this.keyword} your idea" and the AI might build it live. Ideas are not guaranteed.${page}`,
+      `Donate, cheer or Super Chat with "${this.keyword()} your idea" and the AI might build it live. Ideas are not guaranteed.${page}`,
     );
   }
 

@@ -75,7 +75,7 @@ export function registerDashboard(app: FastifyInstance, deps: AppDependencies): 
     const parsed = settingsSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? "Invalid settings" });
     await accounts.updateSettings(streamerId, parsed.data);
-    await swarms.reload(streamerId);
+    await swarms.settingsChanged(streamerId);
     return { ok: true };
   });
 

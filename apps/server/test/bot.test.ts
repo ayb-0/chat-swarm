@@ -43,7 +43,7 @@ async function setup() {
     settings: () => ({ rules: DEFAULT_RULES, autoApprove: false, queueLimit: 5 }),
   });
   const chat = fakeChat();
-  await new ChatBot(queue, [chat.channel], "!swarm").start();
+  await new ChatBot(queue, [chat.channel], () => "!swarm").start();
   return { queue, chat };
 }
 

@@ -61,12 +61,12 @@ export class Swarms {
     }
   }
 
-  /** The streamer's swarm, started on first use. */
   /** Every swarm that runs now, for the admin page. */
   all(): Swarm[] {
     return [...this.running.values()];
   }
 
+  /** The streamer's swarm, started on first use. */
   async get(streamerId: string): Promise<Swarm> {
     return this.running.get(streamerId) ?? (await this.reload(streamerId));
   }
@@ -86,6 +86,20 @@ export class Swarms {
     running.streamer = streamer;
     await running.connect(await this.buildConnections(streamer));
     return running;
+  }
+
+  /**
+   * Applies new settings without dropping any connection, so a rules change
+   * mid-stream cannot lose a cheer: the queue and the chat bot read settings
+   * live. Only turning the chat bot on or off reconnects.
+   */
+  async settingsChanged(streamerId: string): Promise<void> {
+    const running = this.running.get(streamerId);
+    const streamer = await this.deps.accounts.get(streamerId);
+    if (!running || !streamer) return void (await this.get(streamerId));
+    const chatBotToggled = running.streamer.settings.chatBot !== streamer.settings.chatBot;
+    running.streamer = streamer;
+    if (chatBotToggled) await this.reload(streamerId);
   }
 
   /** Reconnects every running swarm, e.g. after the ChatSwarm bot account changed. */
@@ -278,7 +292,7 @@ class Running implements Swarm {
     }
 
     for (const status of connections.chatStatus) this.statuses.set(status.id, status);
-    this.bot = new ChatBot(this.queue, connections.chats, this.streamer.settings.rules.keyword, connections.pageUrl);
+    this.bot = new ChatBot(this.queue, connections.chats, () => this.streamer.settings.rules.keyword, connections.pageUrl);
     const botState = await this.bot.start().then(
       () => ({ state: "ok" as const }),
       (error: unknown) => {
