@@ -40,7 +40,7 @@ async function setup() {
   const queue = await PromptQueue.open({
     store: memoryPromptStore(),
     safety: async () => ({ level: "ok" }),
-    settings: () => ({ rules: DEFAULT_RULES, autoApprove: false, queueLimit: 5 }),
+    settings: () => ({ rules: DEFAULT_RULES, queueLimit: 5 }),
   });
   const chat = fakeChat();
   await new ChatBot(queue, [chat.channel], () => "!swarm").start();

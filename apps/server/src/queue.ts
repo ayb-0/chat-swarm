@@ -4,7 +4,6 @@ import {
   canMove,
   cleanViewerName,
   extractPrompt,
-  findBlockedWord,
   type Actor,
   type Donation,
   type Prompt,
@@ -27,8 +26,6 @@ export interface QueueOptions {
 
 export interface QueueSettings {
   rules: SwarmRules;
-  /** Approve prompts that pass the safety check without waiting for a moderator. */
-  autoApprove: boolean;
   /** Most approved prompts waiting for the AI at once; more approvals are refused until one starts. */
   queueLimit: number;
 }
@@ -94,12 +91,10 @@ export class PromptQueue {
     const text = extractPrompt(received, settings.rules);
     if (!text) return null;
     if (!(await this.options.store.markSeen(`${received.source}:${received.id}`))) return null;
-    const donation = { ...received, viewer: cleanViewerName(received.viewer, settings.rules.blockedWords) };
+    const donation = { ...received, viewer: cleanViewerName(received.viewer) };
     if (this.blocked.has(donation.viewer.toLowerCase())) return null;
 
-    const safety: SafetyVerdict = findBlockedWord(text, settings.rules.blockedWords)
-      ? { level: "block", reason: "Contains a word the streamer blocked" }
-      : await this.options.safety(text);
+    const safety: SafetyVerdict = await this.options.safety(text);
     const prompt: Prompt = {
       id: randomUUID(),
       number: this.nextNumber++,
@@ -113,13 +108,8 @@ export class PromptQueue {
     this.forgetOldest();
     this.changed(prompt);
 
-    if (safety.level === "block") {
-      this.move(prompt, "skipped", { kind: "system" }, safety.reason);
-    } else if (safety.level === "ok" && safety.reviewedByAi && settings.autoApprove) {
-      // Built-in rules alone do not catch slurs or NSFW ideas, so only an AI-reviewed idea goes on stream unseen.
-      // When the queue is full it simply stays pending for a moderator.
-      this.approve(prompt.id, { kind: "system" });
-    }
+    // Everything else waits for a moderator.
+    if (safety.level === "block") this.move(prompt, "skipped", { kind: "system" }, safety.reason);
     return prompt;
   }
 

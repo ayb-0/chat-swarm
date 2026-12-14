@@ -13,7 +13,7 @@ Stream viewers send paid messages (tips, bits, Kicks) starting with `!swarm <ide
 
 ## Layout
 
-- `packages/core` — shared types and pure logic: prompts, donations, rules, `findBlockedWord`, `publicIdea`.
+- `packages/core` — shared types and pure logic: prompts, donations, rules, `cleanViewerName`, `publicIdea`, `overlayIdea`.
 - `apps/server` — Fastify 5. Key modules:
   - `queue.ts` — `PromptQueue`, the state machine for one streamer's ideas (receive, approve, block viewers, hand work to the AI, lost-delivery recovery).
   - `swarms.ts` — one running swarm per streamer: connectors, chat bots, status for the dashboard.
@@ -43,7 +43,7 @@ Stream viewers send paid messages (tips, bits, Kicks) starting with `!swarm <ide
 - **Code style:** follow "A Philosophy of Software Design" (Ousterhout): deep modules with small interfaces, hide complexity, comments that explain why and what a module promises, no shallow pass-through layers. Clean structure over cleverness.
 - **User-facing text** (dashboard, bot, pages): short, plain sentences, few commas, no hype. Stream language, not corporate language.
 - **Tests:** add or update tests with every behaviour change. The end-to-end test in `apps/server/test/end-to-end.test.ts` covers the HTTP and MCP surface.
-- **Viewer ideas are untrusted text.** Never let them reach chat, the overlay or the AI without the safety check and a moderator (or AI-reviewed auto-approve).
+- **Viewer ideas are untrusted text.** Never let them reach chat, the overlay or the AI without the safety check and a moderator.
 
 ## Not now
 

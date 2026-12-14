@@ -20,9 +20,7 @@ export function createSafetyCheck(options: { anthropicApiKey?: string | undefine
     const local = checkWithRules(text);
     if (local.level === "block" || !client) return local;
 
-    const remote = await checkWithClaude(text, client);
-    const verdict = stricter(local, remote);
-    return remote.reviewedByAi ? { ...verdict, reviewedByAi: true } : verdict;
+    return stricter(local, await checkWithClaude(text, client));
   };
 }
 
@@ -66,11 +64,7 @@ const VERDICT = z.object({
 
 const UNAVAILABLE: SafetyVerdict = { level: "warn", reason: "AI safety check unavailable" };
 
-/**
- * Any failure (timeout, refusal, no verdict) returns a warning without
- * `reviewedByAi`, so the idea waits for a moderator instead of being
- * auto-approved.
- */
+/** Any failure (timeout, refusal, no verdict) returns a warning, so moderators look twice. */
 async function checkWithClaude(text: string, client: Anthropic): Promise<SafetyVerdict> {
   try {
     const response = await client.messages.parse({
@@ -83,7 +77,7 @@ async function checkWithClaude(text: string, client: Anthropic): Promise<SafetyV
     });
     const verdict = response.parsed_output;
     if (response.stop_reason === "refusal" || !verdict) return UNAVAILABLE;
-    return { level: verdict.level, ...(verdict.reason ? { reason: verdict.reason } : {}), reviewedByAi: true };
+    return { level: verdict.level, ...(verdict.reason ? { reason: verdict.reason } : {}) };
   } catch {
     return UNAVAILABLE;
   }

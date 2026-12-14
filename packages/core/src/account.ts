@@ -26,15 +26,13 @@ export interface PlatformAccount {
 
 export interface StreamerSettings {
   rules: SwarmRules;
-  /** Approve prompts that pass the safety check without a moderator. */
-  autoApprove: boolean;
   /** Post prompt updates in chat and accept moderator commands there. */
   chatBot: boolean;
   /** Most approved ideas that may wait for the AI at once. Keeps hype streams from building a backlog nobody sees built. */
   queueLimit: number;
 }
 
-export const DEFAULT_SETTINGS: StreamerSettings = { rules: DEFAULT_RULES, autoApprove: false, chatBot: true, queueLimit: 5 };
+export const DEFAULT_SETTINGS: StreamerSettings = { rules: DEFAULT_RULES, chatBot: true, queueLimit: 5 };
 
 /** The streamer's secret links. */
 export interface StreamerLinks {
@@ -54,8 +52,6 @@ export interface ServerFeatures {
   streamelementsOAuth: boolean;
   /** Names of the ChatSwarm bot accounts per platform, if the server owner connected them. */
   bots: Record<Platform, string | null>;
-  /** The server checks ideas with AI. Without it, auto-approve is off and only the built-in rules run. */
-  aiSafety: boolean;
   devMode: boolean;
 }
 

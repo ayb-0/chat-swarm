@@ -31,8 +31,6 @@ export interface AppDependencies {
   sessionSecret: string;
   adminKey: string;
   devMode: boolean;
-  /** Ideas are checked with AI as well as the built-in rules. */
-  aiSafety: boolean;
   contactEmail: string | undefined;
   log: FastifyBaseLogger;
 }

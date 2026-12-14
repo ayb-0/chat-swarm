@@ -13,9 +13,7 @@ const settingsSchema = z.object({
     keyword: z.string().regex(/^!\w{1,20}$/, "Keyword must look like !swarm"),
     maxLength: z.number().int().min(20).max(500),
     minimums: z.record(z.string().regex(/^[A-Z]{3,5}$/), z.number().min(0)),
-    blockedWords: z.array(z.string().trim().min(2).max(50)).max(500),
   }),
-  autoApprove: z.boolean(),
   chatBot: z.boolean(),
   queueLimit: z.number().int().min(1).max(50),
 });
@@ -49,7 +47,7 @@ const TOO_MANY_TESTS = "That's a lot of test ideas. Try again in a few minutes."
  * logged-in session; `loggedIn` checks it before any handler runs.
  */
 export function registerDashboard(app: FastifyInstance, deps: AppDependencies & { sessions: Sessions }): void {
-  const { accounts, moderators, swarms, oauth, bots, db, publicUrl, devMode, aiSafety, sessions } = deps;
+  const { accounts, moderators, swarms, oauth, bots, db, publicUrl, devMode, sessions } = deps;
 
   /** Public: the landing page needs to know which logins exist. */
   app.get("/api/features", async (): Promise<ServerFeatures> => ({
@@ -57,7 +55,6 @@ export function registerDashboard(app: FastifyInstance, deps: AppDependencies & 
     streamlabs: Boolean(oauth.streamlabs),
     streamelementsOAuth: Boolean(oauth.streamelements),
     bots: await botNames(bots),
-    aiSafety,
     devMode,
   }));
 

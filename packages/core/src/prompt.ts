@@ -46,8 +46,6 @@ export interface SafetyVerdict {
   /** ok: nothing found. warn: show moderators a warning. block: skip automatically. */
   level: "ok" | "warn" | "block";
   reason?: string;
-  /** True when the AI check looked at it, not only the built-in rules. Auto-approve requires it. */
-  reviewedByAi?: boolean;
 }
 
 const ALLOWED_MOVES: Record<PromptStatus, readonly PromptStatus[]> = {
@@ -148,8 +146,8 @@ export function publicIdea(prompt: Prompt): PublicIdea | undefined {
 
 /**
  * An idea as the OBS overlay sees it. The overlay key sits in OBS and may end
- * up on stream, so it only gets ideas a moderator (or AI-reviewed
- * auto-approve) let through: no pending or blocked ideas, safety notes,
+ * up on stream, so it only gets ideas a moderator let through: no pending
+ * or blocked ideas, safety notes,
  * moderator names or raw donation messages.
  */
 export type OverlayIdea =

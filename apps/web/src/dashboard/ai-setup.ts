@@ -89,7 +89,7 @@ function unixCommand(mcp: string): string {
 }
 
 const claudeCodeText = (terminal: string) =>
-  `Open a second ${terminal} in your game's project folder, paste this and press Enter. It starts a separate Claude Code session for chat that can only touch this project: no web, no other folders, no .env, no pushing. Paste it again at the start of every stream. Run "claude update" first if your Claude Code is older than a few weeks.`;
+  `Open a second ${terminal} in your game's folder, paste this and press Enter. Do it again at the start of every stream. Chat's AI can only touch that folder.`;
 
 export const AI_TOOLS: Record<
   "Claude Code · Windows" | "Claude Code · Mac/Linux" | "Codex" | "Claude app",

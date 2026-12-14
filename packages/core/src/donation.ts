@@ -40,25 +40,13 @@ export interface SwarmRules {
   maxLength: number;
   /** Minimum amount per currency. Currencies without an entry have no minimum. */
   minimums: Record<string, number>;
-  /** Ideas containing any of these (case-insensitive) are skipped without reaching moderators. */
-  blockedWords: string[];
 }
 
 export const DEFAULT_RULES: SwarmRules = {
   keyword: "!swarm",
   maxLength: 300,
   minimums: { USD: 5, EUR: 5, GBP: 5, BITS: 500, KICKS: 500 },
-  blockedWords: [],
 };
-
-/**
- * The first blocked word the text contains, if any. Matches inside words too,
- * because trolls write "xslurx"; streamers should list words that are never harmless.
- */
-export function findBlockedWord(text: string, blockedWords: string[]): string | undefined {
-  const lower = text.toLowerCase();
-  return blockedWords.find((word) => word.trim() && lower.includes(word.trim().toLowerCase()));
-}
 
 /** Longest viewer name shown anywhere. Twitch and Kick names fit; free-text tip names get cut. */
 const MAX_VIEWER_NAME = 25;
@@ -68,11 +56,10 @@ const MAX_VIEWER_NAME = 25;
  * Tip services let viewers type any name, so it is untrusted text like the
  * idea itself, but nobody moderates it. Only letters, digits, "_" and "-"
  * are kept: no links, tags, commands or invisible characters. A name that
- * ends up empty or contains a blocked word becomes "Anonymous".
+ * ends up empty becomes "Anonymous".
  */
-export function cleanViewerName(name: string, blockedWords: string[]): string {
-  const clean = name.normalize("NFKC").replace(/[^\p{L}\p{N}_-]/gu, "").slice(0, MAX_VIEWER_NAME);
-  return clean && !findBlockedWord(clean, blockedWords) ? clean : "Anonymous";
+export function cleanViewerName(name: string): string {
+  return name.normalize("NFKC").replace(/[^\p{L}\p{N}_-]/gu, "").slice(0, MAX_VIEWER_NAME) || "Anonymous";
 }
 
 /**
