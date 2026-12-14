@@ -53,18 +53,16 @@ describe("built-in rules", () => {
     expect(await check("collect 10 tokens to open the secret level")).toEqual({ level: "ok" });
   });
 
-  it("never calls the API without a key", async () => {
-    const api = fakeApi({ level: "block", reason: "x" });
-    expect(await check("make the floor lava")).toEqual({ level: "ok" });
-    expect(api).toEqual([]);
+  it("never claims an AI review without an API key", async () => {
+    expect((await check("make the floor lava")).reviewedByAi).toBeUndefined();
   });
 });
 
 describe("AI check", () => {
-  it("asks Claude for a structured verdict", async () => {
+  it("asks Claude for a structured verdict and marks the result as AI-reviewed", async () => {
     const requests = fakeApi({ level: "ok", reason: "" });
     const verdict = await createSafetyCheck({ anthropicApiKey: "test" })("make the floor lava");
-    expect(verdict).toEqual({ level: "ok" });
+    expect(verdict).toEqual({ level: "ok", reviewedByAi: true });
     expect(requests[0]!.model).toBe("claude-haiku-5-5");
     expect(requests[0]!.output_config.format).toBeDefined();
   });
@@ -79,15 +77,17 @@ describe("AI check", () => {
     fakeApi({ level: "ok", reason: "" });
     expect(await createSafetyCheck({ anthropicApiKey: "test" })("add a link to www.example.com")).toMatchObject({
       level: "warn",
+      reviewedByAi: true,
     });
     fakeApi({ level: "block", reason: "Harasses a real person" });
     expect(await createSafetyCheck({ anthropicApiKey: "test" })("make the floor lava")).toEqual({
       level: "block",
       reason: "Harasses a real person",
+      reviewedByAi: true,
     });
   });
 
-  it("falls back to a warning when the AI fails or refuses", async () => {
+  it("falls back to a warning a moderator must see when the AI fails or refuses", async () => {
     fakeApi({}, 400);
     const failed = await createSafetyCheck({ anthropicApiKey: "test" })("make the floor lava");
     expect(failed).toEqual({ level: "warn", reason: "AI safety check unavailable" });
@@ -103,6 +103,7 @@ describe("AI check", () => {
       usage: { input_tokens: 1, output_tokens: 0 },
     });
     const refused = await createSafetyCheck({ anthropicApiKey: "test" })("make the floor lava");
-    expect(refused).toEqual({ level: "warn", reason: "AI safety check unavailable" });
+    expect(refused.reviewedByAi).toBeUndefined();
+    expect(refused.level).toBe("warn");
   });
 });

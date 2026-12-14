@@ -52,6 +52,7 @@ beforeAll(async () => {
     sessionSecret: "test-session-secret-123",
     adminKey: "test-admin-key-1234567",
     devMode: true,
+    aiSafety: false,
     log,
   });
   await app.listen({ port: 0, host: "127.0.0.1" });
@@ -192,6 +193,7 @@ describe("ChatSwarm end to end", () => {
     const { data: me } = await call<Me>("GET", "/api/me");
     const settings = {
       rules: { ...me.streamer.settings.rules, keyword: "!build" },
+      autoApprove: false,
       chatBot: true,
       queueLimit: 5,
     };
@@ -206,6 +208,7 @@ describe("ChatSwarm end to end", () => {
     const { data: me } = await call<Me>("GET", "/api/me");
     const settings = {
       rules: { ...me.streamer.settings.rules, keyword: "swarm" },
+      autoApprove: false,
       chatBot: true,
       queueLimit: 5,
     };

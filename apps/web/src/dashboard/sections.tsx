@@ -3,6 +3,7 @@ import type {
   ConnectionState,
   ConnectionStatus,
   Moderator,
+  ModeratorSource,
   Platform,
   PromptStats,
   StreamerLinks,
@@ -156,14 +157,11 @@ export function DonationTools({ data, reload }: SectionProps) {
   );
 }
 
-/**
- * Only what a streamer really decides: the price of an idea and whether the
- * bot talks in chat. Keyword, queue limit and the rest keep their defaults.
- */
 export function Rules({ data, reload }: SectionProps) {
   const run = useAction();
   const [settings, setSettings] = useState<StreamerSettings>(data.streamer.settings);
   const rules = settings.rules;
+  const aiSafety = data.features.aiSafety;
 
   const save = (event: FormEvent) => {
     event.preventDefault();
@@ -171,8 +169,18 @@ export function Rules({ data, reload }: SectionProps) {
   };
 
   return (
-    <Card step={3} title="Price per idea" hint="Smaller tips stay normal tips. The defaults are fine to start with.">
+    <Card step={3} title="Rules" hint="The defaults are fine to start with.">
       <form onSubmit={save}>
+        <label className="field">
+          Keyword{" "}
+          <input
+            type="text"
+            size={12}
+            value={rules.keyword}
+            onChange={(e) => setSettings({ ...settings, rules: { ...rules, keyword: e.target.value.trim() } })}
+          />
+        </label>
+        <p className="hint">Price per idea. Smaller tips stay normal tips.</p>
         <div className="grid">
           {CURRENCIES.map((currency) => (
             <label key={currency}>
@@ -192,12 +200,40 @@ export function Rules({ data, reload }: SectionProps) {
           ))}
         </div>
         <label className="field">
+          Ideas waiting for the AI at most{" "}
+          <input
+            type="number"
+            min={1}
+            max={50}
+            style={{ width: 70 }}
+            value={settings.queueLimit}
+            onChange={(e) => setSettings({ ...settings, queueLimit: Math.max(1, Number(e.target.value) || 1) })}
+          />
+          <span className="hint" style={{ display: "block", margin: "4px 0 0" }}>
+            Mods can't approve more until the AI starts one.
+          </span>
+        </label>
+        <label className="field">
           <input
             type="checkbox"
             checked={settings.chatBot}
             onChange={(e) => setSettings({ ...settings, chatBot: e.target.checked })}
           />{" "}
           Let the ChatSwarm bot post updates in your chat
+        </label>
+        <label className="field">
+          <input
+            type="checkbox"
+            disabled={!aiSafety}
+            checked={settings.autoApprove && aiSafety}
+            onChange={(e) => setSettings({ ...settings, autoApprove: e.target.checked })}
+          />{" "}
+          Approve ideas by itself when the AI safety check finds nothing (not recommended)
+          {!aiSafety && (
+            <span className="hint" style={{ display: "block", margin: "4px 0 0" }}>
+              Not available yet: every idea needs a mod.
+            </span>
+          )}
         </label>
         <button className="primary" type="submit">
           Save
@@ -290,10 +326,13 @@ export function BlockedViewers() {
     void load();
   }, []);
 
-  // Only shown once a mod blocked someone.
-  if (!viewers?.length) return null;
+  if (!viewers) return null;
   return (
-    <Card title="Blocked viewers" hint="Their ideas are ignored. Their tips still reach you.">
+    <Card
+      title="Blocked viewers"
+      hint="Their ideas are ignored. Their tips still reach you. Mods block with the Block button in the queue or !swarmblock 12 in chat."
+    >
+      {viewers.length === 0 && <p className="muted">Nobody is blocked.</p>}
       {viewers.map((viewer) => (
         <div key={viewer} className="row">
           <span className="grow">{viewer}</span>
@@ -343,6 +382,12 @@ export function Obs({ links, onReset }: { links: StreamerLinks; onReset: (links:
   );
 }
 
+const SOURCE_LABEL: Record<ModeratorSource, string> = {
+  platform: "from Twitch",
+  chat: "seen in chat",
+  manual: "added by you",
+};
+
 /** Who can moderate the queue. Mostly learned from the platforms; the streamer can add or remove people by hand. */
 export function Moderators({ data }: { data: Dashboard }) {
   const run = useAction();
@@ -380,6 +425,7 @@ export function Moderators({ data }: { data: Dashboard }) {
           <span className="grow">
             {mod.login} <span className="muted">· {PLATFORM_NAMES[mod.platform]}</span>
           </span>
+          <span className="muted">{SOURCE_LABEL[mod.source]}</span>
           <button onClick={() => void change("DELETE", mod)}>Remove</button>
         </div>
       ))}

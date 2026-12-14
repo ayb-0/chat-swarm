@@ -69,6 +69,7 @@ const app = await createApp({
   sessionSecret: config.sessionSecret,
   adminKey: config.adminKey,
   devMode: config.devMode,
+  aiSafety: Boolean(config.anthropicApiKey),
   contactEmail: config.contactEmail,
   log,
 });

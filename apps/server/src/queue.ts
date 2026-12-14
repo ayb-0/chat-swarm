@@ -26,6 +26,8 @@ export interface QueueOptions {
 
 export interface QueueSettings {
   rules: SwarmRules;
+  /** Approve prompts that pass the safety check without waiting for a moderator. */
+  autoApprove: boolean;
   /** Most approved prompts waiting for the AI at once; more approvals are refused until one starts. */
   queueLimit: number;
 }
@@ -108,8 +110,13 @@ export class PromptQueue {
     this.forgetOldest();
     this.changed(prompt);
 
-    // Everything else waits for a moderator.
-    if (safety.level === "block") this.move(prompt, "skipped", { kind: "system" }, safety.reason);
+    if (safety.level === "block") {
+      this.move(prompt, "skipped", { kind: "system" }, safety.reason);
+    } else if (safety.level === "ok" && safety.reviewedByAi && settings.autoApprove) {
+      // Built-in rules alone do not catch slurs or NSFW ideas, so only an AI-reviewed idea goes on stream unseen.
+      // When the queue is full it simply stays pending for a moderator.
+      this.approve(prompt.id, { kind: "system" });
+    }
     return prompt;
   }
 
