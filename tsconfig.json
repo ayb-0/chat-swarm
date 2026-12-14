@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["packages/core/src", "packages/core/test", "apps/server/src", "apps/server/test", "vitest.config.ts"]
+  "include": ["packages/core/src", "packages/core/test", "apps/server/src", "apps/server/test", "apps/web/test", "vitest.config.ts"]
 }

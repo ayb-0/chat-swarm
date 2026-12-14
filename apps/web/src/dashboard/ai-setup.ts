@@ -54,9 +54,15 @@ function mcpConfig(mcp: string) {
   return { mcpServers: { chatswarm: { type: "http", url: url.toString(), headers: { Authorization: `Bearer ${key}` } } } };
 }
 
-/** The flags that start the swarm session: its own settings, and no MCP servers except ChatSwarm. */
+/**
+ * The flags that start the swarm session: its own settings, and no MCP servers
+ * except ChatSwarm. The start message comes right after these. --mcp-config
+ * takes any number of files, so it must not be the last flag: it would read
+ * the message as a second config file. "--" would not help, because
+ * PowerShell drops it when claude is an npm .ps1 shim.
+ */
 const claudeArgs = (settings: string, mcp: string) =>
-  `claude -n chatswarm --settings "${settings}" --strict-mcp-config --mcp-config "${mcp}"`;
+  `claude --settings "${settings}" --strict-mcp-config --mcp-config "${mcp}" -n chatswarm`;
 
 /** PowerShell: one paste writes both files to ~/.chatswarm and starts the session. */
 function windowsCommand(mcp: string): string {
