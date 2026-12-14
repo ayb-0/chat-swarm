@@ -2,14 +2,14 @@ import { existsSync, readFileSync } from "node:fs";
 import type { FastifyInstance } from "fastify";
 import fastifyStatic from "@fastify/static";
 import { PUBLIC_DIR, WEB_BUILD } from "../paths.js";
-import { sessionStreamerId } from "./session.js";
+import type { Sessions } from "./session.js";
 
 /**
  * Serves the pages. The landing page, dashboard and queue are the React app in
  * apps/web, served from its build. The OBS overlay is a single plain page so it
  * stays as light as possible inside OBS; privacy and terms are plain pages too.
  */
-export function registerPages(app: FastifyInstance, contactEmail: string | undefined): void {
+export function registerPages(app: FastifyInstance, sessions: Sessions, contactEmail: string | undefined): void {
   void app.register(fastifyStatic, { root: PUBLIC_DIR, serve: false });
 
   /** For uptime monitors: answers as long as the server runs. */
@@ -37,10 +37,10 @@ export function registerPages(app: FastifyInstance, contactEmail: string | undef
   void app.register(fastifyStatic, { root: `${WEB_BUILD}assets`, prefix: "/assets/", decorateReply: false });
 
   app.get("/", async (request, reply) =>
-    sessionStreamerId(request) ? reply.redirect("/dashboard") : reply.sendFile("index.html", WEB_BUILD),
+    (await sessions.accountId(request)) ? reply.redirect("/dashboard") : reply.sendFile("index.html", WEB_BUILD),
   );
   app.get("/dashboard", async (request, reply) =>
-    sessionStreamerId(request) ? reply.sendFile("dashboard.html", WEB_BUILD) : reply.redirect("/"),
+    (await sessions.accountId(request)) ? reply.sendFile("dashboard.html", WEB_BUILD) : reply.redirect("/"),
   );
   app.get("/moderate", async (_request, reply) => reply.sendFile("moderate.html", WEB_BUILD));
   // Same page; without a key it asks moderators to log in and lists the channels they moderate.

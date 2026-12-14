@@ -350,8 +350,38 @@ describe("Status, public page and admin", () => {
   });
 });
 
-// Last, because it creates a second "Test streamer" that earlier tests would not expect.
-describe("Abuse limits", () => {
+// Last, because these create more "Test streamer" accounts that earlier tests would not expect.
+describe("Sessions and limits", () => {
+  const newAccount = async () => {
+    const login = await fetch(`${baseUrl}/auth/dev`, { redirect: "manual" });
+    return login.headers.get("set-cookie")!.split(";")[0]!;
+  };
+  const meWith = async (cookie: string) => (await fetch(`${baseUrl}/api/me`, { headers: { cookie } })).status;
+
+  it("logs out on every device at once", async () => {
+    const laptop = await newAccount();
+    // Logging in again from another device: same account, second cookie.
+    const again = await fetch(`${baseUrl}/auth/dev`, { redirect: "manual", headers: { cookie: laptop } });
+    const desktop = again.headers.get("set-cookie")!.split(";")[0]!;
+    expect(await meWith(laptop)).toBe(200);
+    expect(await meWith(desktop)).toBe(200);
+
+    await fetch(`${baseUrl}/auth/logout`, { method: "POST", headers: { cookie: laptop } });
+    expect(await meWith(laptop)).toBe(401);
+    expect(await meWith(desktop)).toBe(401);
+  });
+
+  it("keeps cookies from before session versions valid until the next logout", async () => {
+    const current = await newAccount();
+    const { value } = app.unsignCookie(decodeURIComponent(current.split("=")[1]!));
+    const accountId = value!.split(":")[0]!;
+    const old = `chatswarm_session=${encodeURIComponent(app.signCookie(accountId))}`;
+    expect(await meWith(old)).toBe(200);
+
+    await fetch(`${baseUrl}/auth/logout`, { method: "POST", headers: { cookie: current } });
+    expect(await meWith(old)).toBe(401);
+  });
+
   it("limits free test ideas per account", async () => {
     // A fresh account, so earlier tests do not use up its budget.
     const login = await fetch(`${baseUrl}/auth/dev`, { redirect: "manual" });

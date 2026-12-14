@@ -109,6 +109,8 @@ const MIGRATIONS = [
     viewer text NOT NULL,
     PRIMARY KEY (streamer_id, viewer)
   )`,
+  // Raised on logout to end every session of the account. Session cookies carry the version they were made with.
+  `ALTER TABLE streamers ADD COLUMN IF NOT EXISTS session_version integer NOT NULL DEFAULT 0`,
 ];
 
 async function migrate(db: Database): Promise<void> {

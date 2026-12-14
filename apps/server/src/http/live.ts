@@ -4,7 +4,7 @@ import { overlayIdea, type Actor, type Prompt } from "@chatswarm/core";
 import type { KeyKind } from "../accounts.js";
 import type { Swarm } from "../swarms.js";
 import type { AppDependencies } from "./app.js";
-import { sessionStreamerId } from "./session.js";
+import type { Sessions } from "./session.js";
 
 /** Whose queue a request may use, and who is acting. */
 interface Access {
@@ -24,7 +24,10 @@ interface Access {
  *   ?key=<moderator key>    the streamer's own OBS dock; same as above
  *   ?key=<overlay key>      overlay and live updates only
  */
-export function registerLive(app: FastifyInstance, { accounts, moderators, swarms }: AppDependencies): void {
+export function registerLive(
+  app: FastifyInstance,
+  { accounts, moderators, swarms, sessions }: AppDependencies & { sessions: Sessions },
+): void {
   const accessFor = async (request: FastifyRequest, allowed: KeyKind[]): Promise<Access | undefined> => {
     const { key, channel } = request.query as { key?: string; channel?: string };
     if (key) {
@@ -33,7 +36,7 @@ export function registerLive(app: FastifyInstance, { accounts, moderators, swarm
       return { swarm: await swarms.get(found.streamerId), name: undefined, overlay: found.kind === "overlay" };
     }
 
-    const accountId = sessionStreamerId(request);
+    const accountId = await sessions.accountId(request);
     if (!channel || !accountId || !allowed.includes("moderator")) return undefined;
     if (!(await moderators.canModerate(accountId, channel))) return undefined;
     const account = await accounts.get(accountId);

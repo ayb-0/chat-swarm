@@ -15,6 +15,7 @@ import { registerChannel } from "./channel.js";
 import { registerDashboard } from "./dashboard.js";
 import { registerLive } from "./live.js";
 import { registerPages } from "./pages.js";
+import { Sessions } from "./session.js";
 import { registerWebhooks } from "./webhooks.js";
 import type { Moderators } from "../moderators.js";
 
@@ -65,10 +66,11 @@ export async function createApp(deps: AppDependencies): Promise<FastifyInstance>
   await app.register(cookie, { secret: deps.sessionSecret });
   await app.register(websocket);
 
-  registerPages(app, deps.contactEmail);
-  registerAuth(app, deps);
-  registerDashboard(app, deps);
-  registerLive(app, deps);
+  const sessions = new Sessions(deps.db, deps.publicUrl.startsWith("https://"));
+  registerPages(app, sessions, deps.contactEmail);
+  registerAuth(app, { ...deps, sessions });
+  registerDashboard(app, { ...deps, sessions });
+  registerLive(app, { ...deps, sessions });
   registerWebhooks(app, deps);
   registerChannel(app, deps);
   registerAdmin(app, deps);

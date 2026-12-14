@@ -34,7 +34,9 @@ function DashboardPage() {
       <header className="page-header">
         <h1>ChatSwarm · {data.streamer.displayName}</h1>
         <ThemeToggle />
-        <button onClick={logout}>Log out</button>
+        <button onClick={logout} title="Logs you out on every device">
+          Log out
+        </button>
       </header>
       {!data.streamer.streaming ? (
         <ModeratorOnly reload={reload} />

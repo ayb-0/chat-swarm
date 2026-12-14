@@ -3,7 +3,7 @@ import type { Platform } from "@chatswarm/core";
 import { streamlabsSocketToken, type BotLogin, type OAuthName, type TokenSet } from "../oauth.js";
 import { sameSecret } from "../secrets.js";
 import type { AppDependencies } from "./app.js";
-import { endSession, sessionStreamerId, startSession } from "./session.js";
+import type { Sessions } from "./session.js";
 
 const FLOW_COOKIE = "chatswarm_oauth";
 const PLATFORMS: OAuthName[] = ["twitch", "youtube", "kick"];
@@ -17,8 +17,8 @@ const PLATFORMS: OAuthName[] = ["twitch", "youtube", "kick"];
  *
  * The OAuth state and PKCE verifier travel in a short-lived signed cookie.
  */
-export function registerAuth(app: FastifyInstance, deps: AppDependencies): void {
-  const { accounts, swarms, oauth, bots, publicUrl, adminKey, devMode } = deps;
+export function registerAuth(app: FastifyInstance, deps: AppDependencies & { sessions: Sessions }): void {
+  const { accounts, swarms, oauth, bots, publicUrl, adminKey, devMode, sessions } = deps;
   const secure = publicUrl.startsWith("https://");
   const redirectUri = (name: OAuthName) => `${publicUrl}/auth/${name}/callback`;
 
@@ -29,7 +29,7 @@ export function registerAuth(app: FastifyInstance, deps: AppDependencies): void 
     // Bot accounts speak for ChatSwarm in every channel, so only the server owner may connect them.
     if (isBotLogin(provider.name)) {
       if (!sameSecret(request.query.key ?? "", adminKey)) return reply.code(401).send("Wrong admin key.");
-    } else if (!PLATFORMS.includes(provider.name) && !sessionStreamerId(request)) {
+    } else if (!PLATFORMS.includes(provider.name) && !(await sessions.accountId(request))) {
       return reply.redirect("/");
     }
 
@@ -59,7 +59,7 @@ export function registerAuth(app: FastifyInstance, deps: AppDependencies): void 
       }
 
       const tokens = await provider.exchange(code, flow.verifier, redirectUri(provider.name));
-      const current = sessionStreamerId(request);
+      const current = await sessions.accountId(request);
 
       if (isBotLogin(provider.name)) {
         const platform = provider.name.replace(/_bot$/, "") as Platform;
@@ -81,7 +81,7 @@ export function registerAuth(app: FastifyInstance, deps: AppDependencies): void 
           const profile = await provider.profile(tokens);
           const { asModerator } = flow;
           const streamerId = await accounts.login(provider.name as Platform, profile, tokens, current, { asModerator });
-          startSession(reply, streamerId, secure);
+          await sessions.start(reply, streamerId);
           await swarms.reload(streamerId);
           return reply.redirect(asModerator ? "/mod" : "/dashboard");
         }
@@ -89,16 +89,17 @@ export function registerAuth(app: FastifyInstance, deps: AppDependencies): void 
     },
   );
 
-  app.post("/auth/logout", async (_request, reply) => {
-    endSession(reply);
+  /** Logs out on every device, so a lost laptop or a copied cookie stops working too. */
+  app.post("/auth/logout", async (request, reply) => {
+    await sessions.end(request, reply);
     return { ok: true };
   });
 
   if (devMode) {
     // Lets you try the dashboard without setting up any OAuth app.
     app.get("/auth/dev", async (request, reply) => {
-      const streamerId = sessionStreamerId(request) ?? (await accounts.create("Test streamer"));
-      startSession(reply, streamerId, secure);
+      const streamerId = (await sessions.accountId(request)) ?? (await accounts.create("Test streamer"));
+      await sessions.start(reply, streamerId);
       return reply.redirect("/dashboard");
     });
   }
