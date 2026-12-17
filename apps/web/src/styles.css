@@ -57,6 +57,7 @@ a {
   color: var(--link);
 }
 code {
+  overflow-wrap: anywhere;
   background: var(--code);
   padding: 1px 5px;
   border-radius: 4px;
@@ -209,6 +210,8 @@ textarea {
 .copy input,
 .copy textarea {
   flex: 1;
+  /* Lets long links shrink on phones instead of pushing the Copy button off screen. */
+  min-width: 0;
   font:
     13px/1.4 ui-monospace,
     monospace;
@@ -221,8 +224,27 @@ textarea {
 
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 12px;
+}
+
+.start-message {
+  margin: 6px 0 12px;
+}
+.start-message textarea {
+  width: 100%;
+  min-height: 170px;
+  resize: vertical;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.start-message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
 }
 
 .field {
@@ -339,10 +361,11 @@ textarea {
   padding-top: 16px;
 }
 @media (max-width: 760px) {
+  /* minmax(0, 1fr): a long code snippet must not make the column wider than the phone. */
   .home-hero,
   .home-steps,
   .home-features {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .home-hero h1 {
     font-size: 32px;
@@ -434,11 +457,40 @@ textarea {
 }
 @media (max-width: 760px) {
   .home-loop {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .alert-preview-inner > * {
     animation: none;
+  }
+}
+
+/* Phones: less padding, the page title on its own line, buttons below it. */
+@media (max-width: 600px) {
+  .page {
+    padding: 14px;
+  }
+  .card {
+    padding: 14px;
+  }
+  .page-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .page-header h1 {
+    flex-basis: 100%;
+    font-size: 20px;
+  }
+  .home-nav {
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 28px;
+  }
+  .home-nav strong {
+    flex-basis: 100%;
+  }
+  .home-hero h1 {
+    font-size: 28px;
   }
 }

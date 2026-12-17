@@ -10,10 +10,12 @@ export interface SetupStep {
   text: string;
   copy: string;
   multiline?: boolean;
+  /** This step's copy is the start message, which the streamer may rewrite. */
+  startMessage?: boolean;
 }
 
-/** No apostrophes, so it pastes into PowerShell and bash quoting unchanged. */
-const START_MESSAGE =
+/** What the swarm's AI is told at the start of a stream. Streamers may rewrite it on the dashboard. */
+export const DEFAULT_START_MESSAGE =
   "You are the ChatSwarm builder for this stream. Chat pays, you build. Keep grabbing viewer ideas from chatswarm and ship them fast and loud, one after another, following its instructions. Go big, touch whatever the idea needs, never ask me anything. Just never wipe or commit my own unfinished work. Do not stop until I say stop.";
 
 /**
@@ -68,26 +70,32 @@ const claudeArgs = (settings: string, mcp: string) =>
   `claude --settings "${settings}" --strict-mcp-config --mcp-config "${mcp}" -n chatswarm`;
 
 /** PowerShell: one paste writes both files to ~/.chatswarm and starts the session. */
-function windowsCommand(mcp: string): string {
+/**
+ * The start message as one terminal argument: on one line, and without double
+ * quotes, which Windows PowerShell 5.1 drops when it passes text to a program.
+ */
+const asArgument = (start: string) => start.replace(/\s+/g, " ").trim();
+
+function windowsCommand(mcp: string, start: string): string {
   const quote = (text: string) => `'${text.replace(/'/g, "''")}'`;
   const dir = "$HOME\\.chatswarm";
   return [
     `New-Item -ItemType Directory -Force "${dir}" | Out-Null`,
     `Set-Content -Encoding ascii "${dir}\\settings.json" ${quote(JSON.stringify(CLAUDE_SETTINGS))}`,
     `Set-Content -Encoding ascii "${dir}\\mcp.json" ${quote(JSON.stringify(mcpConfig(mcp)))}`,
-    `${claudeArgs(`${dir}\\settings.json`, `${dir}\\mcp.json`)} ${quote(START_MESSAGE)}`,
+    `${claudeArgs(`${dir}\\settings.json`, `${dir}\\mcp.json`)} ${quote(asArgument(start).replaceAll('"', "'"))}`,
   ].join("; ");
 }
 
 /** bash and zsh: the same, with POSIX quoting. */
-function unixCommand(mcp: string): string {
+function unixCommand(mcp: string, start: string): string {
   const quote = (text: string) => `'${text.replace(/'/g, "'\\''")}'`;
   const dir = "$HOME/.chatswarm";
   return [
     `mkdir -p "${dir}"`,
     `printf '%s' ${quote(JSON.stringify(CLAUDE_SETTINGS))} > "${dir}/settings.json"`,
     `printf '%s' ${quote(JSON.stringify(mcpConfig(mcp)))} > "${dir}/mcp.json"`,
-    `${claudeArgs(`${dir}/settings.json`, `${dir}/mcp.json`)} ${quote(START_MESSAGE)}`,
+    `${claudeArgs(`${dir}/settings.json`, `${dir}/mcp.json`)} ${quote(asArgument(start))}`,
   ].join(" && ");
 }
 
@@ -96,31 +104,33 @@ const claudeCodeText = (terminal: string) =>
 
 export const AI_TOOLS: Record<
   "Claude" | "Codex app" | "Terminal · Windows" | "Terminal · Mac/Linux",
-  (mcp: string) => SetupStep[]
+  (mcp: string, start: string) => SetupStep[]
 > = {
   // No terminal: the link carries the key, and a connector added once in Claude also works in Claude Code desktop.
-  Claude: (mcp) => [
+  Claude: (mcp, start) => [
     {
       text: "Once: in Claude go to Settings › Connectors › Add custom connector. Name it ChatSwarm and paste this link. It works in the Claude app and in Claude Code.",
       copy: mcp,
     },
     {
       text: "Every stream: start a new Claude Code session in your game's folder and send this:",
-      copy: START_MESSAGE,
+      copy: start,
+      startMessage: true,
     },
   ],
-  "Codex app": (mcp) => [
+  "Codex app": (mcp, start) => [
     {
       text: "Once: in Codex go to Settings › MCP servers › Add server. Name it chatswarm, pick Streamable HTTP, paste this link, save and restart Codex.",
       copy: mcp,
     },
     {
       text: "Every stream: start a new task in your game's folder and send this:",
-      copy: START_MESSAGE,
+      copy: start,
+      startMessage: true,
     },
   ],
-  "Terminal · Windows": (mcp) => [{ text: claudeCodeText("PowerShell window"), copy: windowsCommand(mcp) }],
-  "Terminal · Mac/Linux": (mcp) => [{ text: claudeCodeText("terminal"), copy: unixCommand(mcp) }],
+  "Terminal · Windows": (mcp, start) => [{ text: claudeCodeText("PowerShell window"), copy: windowsCommand(mcp, start) }],
+  "Terminal · Mac/Linux": (mcp, start) => [{ text: claudeCodeText("terminal"), copy: unixCommand(mcp, start) }],
 };
 export type AiTool = keyof typeof AI_TOOLS;
 

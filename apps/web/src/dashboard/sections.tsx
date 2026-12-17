@@ -10,9 +10,9 @@ import type {
   StreamerSettings,
 } from "@chatswarm/core";
 import { api } from "../api";
-import { AI_TOOLS, defaultAiTool, type AiTool } from "./ai-setup";
+import { AI_TOOLS, DEFAULT_START_MESSAGE, defaultAiTool, type AiTool } from "./ai-setup";
 import { useAction } from "../toast";
-import { Card, ConnectionRow, CopyField } from "./parts";
+import { Card, ConnectionRow, CopyField, StartMessage } from "./parts";
 import type { Dashboard } from "./use-dashboard";
 
 interface SectionProps {
@@ -243,9 +243,19 @@ export function Rules({ data, reload }: SectionProps) {
   );
 }
 
+/** Kept in the browser: it is the streamer's own wording, and nothing on the server needs it. */
+const START_MESSAGE_KEY = "chatswarm.startMessage";
+
 export function ConnectAI({ links }: { links: StreamerLinks }) {
   const [tool, setTool] = useState<AiTool>(defaultAiTool());
-  const steps = AI_TOOLS[tool](links.mcp);
+  const [start, setStartState] = useState(() => localStorage.getItem(START_MESSAGE_KEY) || DEFAULT_START_MESSAGE);
+  const setStart = (text: string) => {
+    setStartState(text);
+    if (text === DEFAULT_START_MESSAGE) localStorage.removeItem(START_MESSAGE_KEY);
+    else localStorage.setItem(START_MESSAGE_KEY, text);
+  };
+  const steps = AI_TOOLS[tool](links.mcp, start);
+  const editor = <StartMessage value={start} defaultValue={DEFAULT_START_MESSAGE} onChange={setStart} />;
   return (
     <Card
       step={4}
@@ -259,13 +269,20 @@ export function ConnectAI({ links }: { links: StreamerLinks }) {
           </button>
         ))}
       </div>
-      {steps.map(({ text, copy, multiline }, index) => (
+      {/* Terminal tabs have no step that sends the message, so its editor goes above the command. */}
+      {!steps.some((step) => step.startMessage) && (
+        <>
+          <p className="hint">Your start message:</p>
+          {editor}
+        </>
+      )}
+      {steps.map(({ text, copy, multiline, startMessage }, index) => (
         <div key={index}>
           <p className="hint">
             {steps.length > 1 && `${index + 1}. `}
             {text}
           </p>
-          <CopyField value={copy} multiline={multiline ?? false} />
+          {startMessage ? editor : <CopyField value={copy} multiline={multiline ?? false} />}
         </div>
       ))}
       <p className="muted">

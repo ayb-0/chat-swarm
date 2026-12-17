@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { AI_TOOLS } from "../src/dashboard/ai-setup.js";
+import { AI_TOOLS, DEFAULT_START_MESSAGE } from "../src/dashboard/ai-setup.js";
 
 // A realistic link, with quote characters in the key to test the shell quoting.
 const MCP = "https://chatswarm.app/mcp?key=abc'1\"2";
@@ -50,7 +50,7 @@ describe("Claude Code one-paste setup", () => {
     ["Terminal · Mac/Linux", "sh"],
   ] as const) {
     describe(tool, () => {
-      const command = AI_TOOLS[tool](MCP)[0]!.copy;
+      const command = AI_TOOLS[tool](MCP, DEFAULT_START_MESSAGE)[0]!.copy;
 
       it("ends with the start message, after a flag that takes one value", () => {
         // --mcp-config takes several files, so the message must not follow it.
@@ -68,6 +68,15 @@ describe("Claude Code one-paste setup", () => {
           headers: { Authorization: "Bearer abc'1\"2" },
         });
       });
+
+      it.skipIf(!has(shell))("passes a streamer's own start message through intact", () => {
+        const own = "Go wild, it's xqc's stream.\nNo \"boring\" ideas.";
+        const run = runSetup(shell, AI_TOOLS[tool](MCP, own)[0]!.copy);
+        dir = run.dir;
+        // One line; Windows turns double quotes into single ones because PowerShell 5.1 would drop them.
+        const expected = shell === "powershell" ? "Go wild, it's xqc's stream. No 'boring' ideas." : 'Go wild, it\'s xqc\'s stream. No "boring" ideas.';
+        expect(run.args.at(-1)).toBe(expected);
+      });
     });
   }
 });
@@ -75,9 +84,9 @@ describe("Claude Code one-paste setup", () => {
 describe("App setup without a terminal", () => {
   it("gives Claude and Codex the full link, key included, and the start message", () => {
     for (const tool of ["Claude", "Codex app"] as const) {
-      const [link, start] = AI_TOOLS[tool](MCP);
+      const [link, start] = AI_TOOLS[tool](MCP, "my own message");
       expect(link!.copy).toBe(MCP);
-      expect(start!.copy).toMatch(new RegExp(`^${START}`));
+      expect(start).toMatchObject({ copy: "my own message", startMessage: true });
     }
   });
 });

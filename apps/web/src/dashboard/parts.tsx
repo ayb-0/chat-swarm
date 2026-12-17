@@ -29,6 +29,35 @@ export function CopyField({ value, multiline = false }: { value: string; multili
   );
 }
 
+/** The start message for the swarm's AI: a big box the streamer can rewrite, copy, or reset. */
+export function StartMessage({
+  value,
+  defaultValue,
+  onChange,
+}: {
+  value: string;
+  defaultValue: string;
+  onChange: (text: string) => void;
+}) {
+  const toast = useToast();
+  const copy = async () => {
+    await navigator.clipboard.writeText(value);
+    toast("Copied");
+  };
+  return (
+    <div className="start-message">
+      <textarea rows={5} value={value} onChange={(e) => onChange(e.target.value)} aria-label="Start message" />
+      <div className="start-message-actions">
+        <button className="primary" onClick={copy} disabled={!value.trim()}>
+          Copy
+        </button>
+        {value !== defaultValue && <button onClick={() => onChange(defaultValue)}>Reset to default</button>}
+        <span className="muted">Make it yours: change the vibe or add rules for your game. Saved in this browser.</span>
+      </div>
+    </div>
+  );
+}
+
 /** One line in a list of connections: name, status and an action. */
 export function ConnectionRow({ name, status, action }: { name: string; status?: string | undefined; action: ReactNode }) {
   return (
