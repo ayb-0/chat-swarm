@@ -192,9 +192,10 @@ export class Swarms {
       }
     }
 
-    const main = streamer.platforms[0];
-    const pageUrl = main && `${this.deps.publicUrl}/${main.platform}/${main.login.toLowerCase()}`;
-    return { connectors, chats, chatStatus, ...(pageUrl ? { pageUrl } : {}) };
+    const pageUrls = Object.fromEntries(
+      streamer.platforms.map(({ platform, login }) => [platform, `${this.deps.publicUrl}/${platform}/${login.toLowerCase()}`]),
+    );
+    return { connectors, chats, chatStatus, pageUrls };
   }
 
   /** Passes chat through unchanged, noting who has a moderator badge on the way. The streamer is not their own mod. */
@@ -243,7 +244,8 @@ interface Connections {
   chats: ChatChannel[];
   /** One entry per platform the streamer connected, whether or not a bot could join. */
   chatStatus: ConnectionStatus[];
-  pageUrl?: string;
+  /** The streamer's public page per platform, for the bot to link in that platform's chat. */
+  pageUrls?: Partial<Record<Platform, string>>;
 }
 
 class Running implements Swarm {
@@ -292,7 +294,7 @@ class Running implements Swarm {
     }
 
     for (const status of connections.chatStatus) this.statuses.set(status.id, status);
-    this.bot = new ChatBot(this.queue, connections.chats, () => this.streamer.settings.rules.keyword, connections.pageUrl);
+    this.bot = new ChatBot(this.queue, connections.chats, () => this.streamer.settings.rules.keyword, connections.pageUrls);
     const botState = await this.bot.start().then(
       () => ({ state: "ok" as const }),
       (error: unknown) => {

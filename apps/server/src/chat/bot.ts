@@ -14,7 +14,8 @@ const EXPLAIN_COOLDOWN_MS = 60_000;
  * It works the same on every platform; each ChatChannel hides the details.
  */
 export class ChatBot {
-  private lastExplained = 0;
+  /** When each chat last heard what !swarm is, so a spam of !swarm gets one answer a minute. */
+  private readonly lastExplained = new Map<ChatChannel, number>();
   private unsubscribe: (() => void) | undefined;
 
   constructor(
@@ -22,12 +23,15 @@ export class ChatBot {
     private readonly channels: ChatChannel[],
     /** Read on every use, so a new keyword applies without reconnecting chat. */
     private readonly keyword: () => string,
-    /** The streamer's public ChatSwarm page, shared when someone asks what !swarm is. */
-    private readonly pageUrl?: string,
+    /**
+     * The streamer's public ChatSwarm page per platform, keyed like each channel's name,
+     * shared when someone asks what !swarm is.
+     */
+    private readonly pageUrls: Partial<Record<string, string>> = {},
   ) {}
 
   async start(): Promise<void> {
-    await Promise.all(this.channels.map((channel) => channel.connect((message) => this.handle(message))));
+    await Promise.all(this.channels.map((channel) => channel.connect((message) => this.handle(message, channel))));
     this.unsubscribe = this.queue.onChange((change) => {
       if (change.type === "paused") return this.say(change.paused ? "Swarm paused." : "Swarm is back.");
       const announcement = announce(change.prompt, this.keyword(), this.queue.position(change.prompt.id));
@@ -40,10 +44,12 @@ export class ChatBot {
     await Promise.all(this.channels.map((channel) => channel.disconnect()));
   }
 
-  private handle({ user, isModerator, text }: ChatMessage): void {
+  /** Answers go only to the chat they came from; queue announcements go to every chat. */
+  private handle({ user, isModerator, text }: ChatMessage, channel: ChatChannel): void {
     const [command, argument] = text.trim().toLowerCase().split(/\s+/);
+    const reply = (answer: string) => void channel.say(answer).catch(() => {});
 
-    if (command === this.keyword().toLowerCase()) return this.explain();
+    if (command === this.keyword().toLowerCase()) return this.explain(channel);
     if (!isModerator) return;
 
     const by = { kind: "moderator", name: user } as const;
@@ -54,9 +60,9 @@ export class ChatBot {
         // Answer typos out loud; a silent no-op makes mods think it worked.
         const number = Number(argument?.replace("#", ""));
         const prompt = this.queue.findByNumber(number);
-        if (!prompt) return this.say(argument ? `No prompt #${argument.replace("#", "")}.` : `Add a number, like ${command} 3.`);
+        if (!prompt) return reply(argument ? `No prompt #${argument.replace("#", "")}.` : `Add a number, like ${command} 3.`);
         if (command === "!approve" && this.queue.approve(prompt.id, by) === "queue_full") {
-          this.say(
+          reply(
             `The queue is full: ${this.queue.waiting()} ideas are waiting for the AI. Approve #${prompt.number} once one is built.`,
           );
         }
@@ -66,10 +72,10 @@ export class ChatBot {
       }
       case "!swarmblock": {
         const prompt = this.queue.findByNumber(Number(argument?.replace("#", "")));
-        if (!prompt) return this.say("Add the idea's number, like !swarmblock 3.");
+        if (!prompt) return reply("Add the idea's number, like !swarmblock 3.");
         void this.queue.blockViewer(prompt.donation.viewer, by).then(
-          () => this.say(`${prompt.donation.viewer}'s ideas are ignored from now on.`),
-          () => this.say("Could not block that viewer. Try again from the queue."),
+          () => reply(`${prompt.donation.viewer}'s ideas are ignored from now on.`),
+          () => reply("Could not block that viewer. Try again from the queue."),
         );
         break;
       }
@@ -82,13 +88,14 @@ export class ChatBot {
     }
   }
 
-  private explain(): void {
-    if (Date.now() - this.lastExplained < EXPLAIN_COOLDOWN_MS) return;
-    this.lastExplained = Date.now();
-    const page = this.pageUrl ? ` What's building: ${this.pageUrl}` : "";
-    this.say(
-      `Donate, cheer or Super Chat with "${this.keyword()} your idea" and the AI might build it live. Ideas are not guaranteed.${page}`,
-    );
+  private explain(channel: ChatChannel): void {
+    if (Date.now() - (this.lastExplained.get(channel) ?? 0) < EXPLAIN_COOLDOWN_MS) return;
+    this.lastExplained.set(channel, Date.now());
+    const url = this.pageUrls[channel.name];
+    const page = url ? ` What's building: ${url}` : "";
+    void channel
+      .say(`Donate, cheer or Super Chat with "${this.keyword()} your idea" and the AI might build it live. Ideas are not guaranteed.${page}`)
+      .catch(() => {});
   }
 
   private say(text: string): void {

@@ -6,11 +6,11 @@ import { memoryPromptStore } from "../src/prompt-store.js";
 import { PromptQueue } from "../src/queue.js";
 
 /** A chat that records what the bot says and lets tests type messages. */
-function fakeChat() {
+function fakeChat(name = "fake") {
   const said: string[] = [];
   let deliver: (message: ChatMessage) => void = () => {};
   const channel: ChatChannel = {
-    name: "fake",
+    name,
     async connect(onMessage) {
       deliver = onMessage;
     },
@@ -48,6 +48,31 @@ async function setup() {
 }
 
 describe("ChatBot", () => {
+  it("answers in the chat that asked, with that platform's page, and announces ideas everywhere", async () => {
+    const queue = await PromptQueue.open({
+      store: memoryPromptStore(),
+      safety: async () => ({ level: "ok" }),
+      settings: () => ({ rules: DEFAULT_RULES, autoApprove: false, queueLimit: 5 }),
+    });
+    const twitch = fakeChat("twitch");
+    const kick = fakeChat("kick");
+    const pages = { twitch: "https://chatswarm.app/twitch/me", kick: "https://chatswarm.app/kick/me" };
+    await new ChatBot(queue, [twitch.channel, kick.channel], () => "!swarm", pages).start();
+
+    kick.type({ user: "viewer", isModerator: false, text: "!swarm" });
+    await Promise.resolve();
+    expect(kick.said.at(-1)).toContain(pages.kick);
+    expect(twitch.said).toEqual([]);
+
+    twitch.type({ user: "mod", isModerator: true, text: "!approve 99" });
+    expect(twitch.said.at(-1)).toBe("No prompt #99.");
+    expect(kick.said).toHaveLength(1);
+
+    await queue.receive(donation("!swarm make the floor lava"));
+    expect(twitch.said.at(-1)).toContain("New idea #1");
+    expect(kick.said.at(-1)).toContain("New idea #1");
+  });
+
   it("announces new ideas without repeating them until a moderator approves", async () => {
     const { queue, chat } = await setup();
     await queue.receive(donation("!swarm make the floor lava"));

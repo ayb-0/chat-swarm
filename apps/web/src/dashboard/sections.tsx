@@ -345,20 +345,26 @@ export function BlockedViewers() {
   );
 }
 
-/** The page viewers see when they ask the bot what !swarm is. */
+/** The page viewers see when they ask the bot what !swarm is: one per platform, each linked in its own chat. */
 export function PublicPage({ data }: { data: Dashboard }) {
-  const main = data.streamer.platforms[0];
-  if (!main) return null;
-  const url = `${location.origin}/${main.platform}/${main.login.toLowerCase()}`;
+  const { platforms } = data.streamer;
+  if (platforms.length === 0) return null;
   return (
-    <Card
-      title="Your public page"
-      hint="Shows viewers what's building and what's next. Put it in your panels."
-    >
-      <CopyField value={url} />
-      <a className="button" href={url} target="_blank" rel="noreferrer">
-        Open
-      </a>
+    <Card title="Your public page" hint="Shows viewers what's building and what's next. Put it in your panels.">
+      {platforms.map(({ platform, login }) => {
+        const url = `${location.origin}/${platform}/${login.toLowerCase()}`;
+        return (
+          <div key={platform}>
+            <p className="hint">{PLATFORM_NAMES[platform]}</p>
+            <div className="copy">
+              <input type="text" readOnly value={url} />
+              <a className="button" href={url} target="_blank" rel="noreferrer">
+                Open
+              </a>
+            </div>
+          </div>
+        );
+      })}
     </Card>
   );
 }
