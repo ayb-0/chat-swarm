@@ -1,7 +1,9 @@
 /**
- * How a streamer connects their AI. Each tool gets the fewest steps possible;
- * for Claude Code that is one command that writes the swarm's config and
- * starts a restricted session with the first message already sent.
+ * How a streamer connects their AI, in the fewest steps each tool allows.
+ * Streamers using the Claude or Codex apps paste one link into the app's
+ * settings once; no terminal. The terminal commands are for those who want
+ * the most locked-down session: they write the swarm's config and start a
+ * restricted Claude Code session with the first message already sent.
  */
 
 export interface SetupStep {
@@ -89,31 +91,38 @@ function unixCommand(mcp: string): string {
 }
 
 const claudeCodeText = (terminal: string) =>
-  `Open a second ${terminal} in your game's folder, paste this and press Enter. Do it again at the start of every stream. Chat's AI can only touch that folder.`;
+  `For Claude Code in a terminal. Open a second ${terminal} in your game's folder, paste this and press Enter. Do it again every stream. This one is locked down most: no web, no other folders.`;
 
 export const AI_TOOLS: Record<
-  "Claude Code · Windows" | "Claude Code · Mac/Linux" | "Codex" | "Claude app",
+  "Claude" | "Codex app" | "Terminal · Windows" | "Terminal · Mac/Linux",
   (mcp: string) => SetupStep[]
 > = {
-  "Claude Code · Windows": (mcp) => [{ text: claudeCodeText("PowerShell window"), copy: windowsCommand(mcp) }],
-  "Claude Code · Mac/Linux": (mcp) => [{ text: claudeCodeText("terminal"), copy: unixCommand(mcp) }],
-  Codex: (mcp) => [
-    { text: "Once, in a terminal:", copy: `codex mcp add chatswarm --url "${mcp}"` },
+  // No terminal: the link carries the key, and a connector added once in Claude also works in Claude Code desktop.
+  Claude: (mcp) => [
     {
-      text: "Every stream: open a second terminal in your game's project folder and start the swarm inside Codex's sandbox (project files only, no network):",
-      copy: `codex --sandbox workspace-write "${START_MESSAGE}"`,
+      text: "Once: in Claude go to Settings › Connectors › Add custom connector. Name it ChatSwarm and paste this link. It works in the Claude app and in Claude Code.",
+      copy: mcp,
     },
-  ],
-  "Claude app": (mcp) => [
-    { text: "Go to Customize › Connectors › Add custom connector. Name it ChatSwarm and paste this URL:", copy: mcp },
     {
-      text: "Open a new chat just for the swarm and give it access to your game's project folder only. Then send:",
+      text: "Every stream: start a new Claude Code session in your game's folder and send this:",
       copy: START_MESSAGE,
     },
   ],
+  "Codex app": (mcp) => [
+    {
+      text: "Once: in Codex go to Settings › MCP servers › Add server. Name it chatswarm, pick Streamable HTTP, paste this link, save and restart Codex.",
+      copy: mcp,
+    },
+    {
+      text: "Every stream: start a new task in your game's folder and send this:",
+      copy: START_MESSAGE,
+    },
+  ],
+  "Terminal · Windows": (mcp) => [{ text: claudeCodeText("PowerShell window"), copy: windowsCommand(mcp) }],
+  "Terminal · Mac/Linux": (mcp) => [{ text: claudeCodeText("terminal"), copy: unixCommand(mcp) }],
 };
 export type AiTool = keyof typeof AI_TOOLS;
 
 export function defaultAiTool(): AiTool {
-  return navigator.userAgent.includes("Windows") ? "Claude Code · Windows" : "Claude Code · Mac/Linux";
+  return "Claude";
 }

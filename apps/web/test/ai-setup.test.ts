@@ -46,8 +46,8 @@ describe("Claude Code one-paste setup", () => {
   afterEach(() => dir && rmSync(dir, { recursive: true, force: true }));
 
   for (const [tool, shell] of [
-    ["Claude Code · Windows", "powershell"],
-    ["Claude Code · Mac/Linux", "sh"],
+    ["Terminal · Windows", "powershell"],
+    ["Terminal · Mac/Linux", "sh"],
   ] as const) {
     describe(tool, () => {
       const command = AI_TOOLS[tool](MCP)[0]!.copy;
@@ -70,4 +70,14 @@ describe("Claude Code one-paste setup", () => {
       });
     });
   }
+});
+
+describe("App setup without a terminal", () => {
+  it("gives Claude and Codex the full link, key included, and the start message", () => {
+    for (const tool of ["Claude", "Codex app"] as const) {
+      const [link, start] = AI_TOOLS[tool](MCP);
+      expect(link!.copy).toBe(MCP);
+      expect(start!.copy).toMatch(new RegExp(`^${START}`));
+    }
+  });
 });

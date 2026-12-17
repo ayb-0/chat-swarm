@@ -250,7 +250,7 @@ export function ConnectAI({ links }: { links: StreamerLinks }) {
     <Card
       step={4}
       title="Connect your AI"
-      hint="Chat gets its own AI session, so yours stays free. Pick the one you use:"
+      hint="Chat gets its own AI session, so yours stays free. Pick the app you use:"
     >
       <div className="tabs">
         {(Object.keys(AI_TOOLS) as AiTool[]).map((name) => (
