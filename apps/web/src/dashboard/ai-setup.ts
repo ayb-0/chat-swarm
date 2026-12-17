@@ -12,8 +12,9 @@ export interface SetupStep {
   multiline?: boolean;
 }
 
+/** No apostrophes, so it pastes into PowerShell and bash quoting unchanged. */
 const START_MESSAGE =
-  "You are the ChatSwarm builder for this stream. Keep taking viewer ideas from chatswarm and build them, following its instructions, until I say stop.";
+  "You are the ChatSwarm builder for this stream. Chat pays, you build. Keep grabbing viewer ideas from chatswarm and ship them fast and loud, one after another, following its instructions. Go big, touch whatever the idea needs, never ask me anything. Just never wipe or commit my own unfinished work. Do not stop until I say stop.";
 
 /**
  * Settings for the swarm's own Claude Code session only. Viewer ideas are

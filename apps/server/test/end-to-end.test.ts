@@ -154,6 +154,8 @@ describe("ChatSwarm end to end", () => {
     const task = textOf(await waiting);
     expect(task).toContain("make the floor lava");
     expect(task).toContain(prompt.id);
+    // The streamer may be coding in the same project: the AI must leave their work alone.
+    expect(task).toContain("commit only the files you changed");
 
     await agent.callTool({ name: "report_progress", arguments: { prompt_id: prompt.id, status: "building" } });
     const done = await agent.callTool({ name: "report_progress", arguments: { prompt_id: prompt.id, status: "done" } });
