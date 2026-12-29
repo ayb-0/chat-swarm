@@ -37,6 +37,9 @@ export interface BotAccount {
  * valid token.
  */
 export class Accounts {
+  /** Every homepage visit asks for these, so they are remembered. Only `setBot` changes them. */
+  private readonly botLogins = new Map<Platform, Promise<string | null>>();
+
   constructor(
     private readonly db: Database,
     private readonly secrets: Secrets,
@@ -245,6 +248,18 @@ export class Accounts {
        ON CONFLICT (platform) DO UPDATE SET platform_user_id = $2, login = $3, tokens = $4`,
       [platform, profile.id, profile.login, this.secrets.encrypt(tokens)],
     );
+    this.botLogins.delete(platform);
+  }
+
+  /** The bot account's name, or null if none is connected. */
+  botLogin(platform: Platform): Promise<string | null> {
+    let login = this.botLogins.get(platform);
+    if (!login) {
+      login = this.bot(platform).then((bot) => bot?.login ?? null);
+      this.botLogins.set(platform, login);
+      login.catch(() => this.botLogins.delete(platform));
+    }
+    return login;
   }
 
   async bot(platform: Platform): Promise<(BotAccount & { tokens: TokenSet }) | undefined> {

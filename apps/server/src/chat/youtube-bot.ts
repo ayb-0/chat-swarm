@@ -11,7 +11,7 @@ export class YouTubeBot {
   constructor(private readonly accounts: Accounts) {}
 
   async name(): Promise<string | null> {
-    return (await this.accounts.bot("youtube"))?.login ?? null;
+    return this.accounts.botLogin("youtube");
   }
 
   channel(live: YouTubeLive): ChatChannel {

@@ -14,7 +14,7 @@ export class KickBot {
   ) {}
 
   async name(): Promise<string | null> {
-    return (await this.accounts.bot("kick"))?.login ?? null;
+    return this.accounts.botLogin("kick");
   }
 
   channel(broadcasterUserId: number): ChatChannel {

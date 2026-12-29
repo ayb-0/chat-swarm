@@ -67,7 +67,7 @@ export class TwitchBot {
   }
 
   async name(): Promise<string | null> {
-    return (await this.accounts.bot("twitch"))?.login ?? null;
+    return this.accounts.botLogin("twitch");
   }
 
   /** The chat of one streamer, as seen by the bot. */

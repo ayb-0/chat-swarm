@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AddressInfo } from "node:net";
 import type { FastifyInstance } from "fastify";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -329,6 +329,36 @@ describe("Moderators", () => {
 
     await moderators.syncFromPlatform(streamer, "twitch", []);
     expect((await moderators.list(streamer)).map((m) => m.login)).toEqual(["trusted"]);
+  });
+
+  it("leaves the database alone while the platform's list stays the same", async () => {
+    const streamer = await accounts.create("Quiet streamer");
+    const mods = [{ id: "q1", login: "QuietMod" }];
+    await moderators.syncFromPlatform(streamer, "twitch", mods);
+
+    const query = vi.spyOn(db, "query");
+    await moderators.syncFromPlatform(streamer, "twitch", mods);
+    expect(query).not.toHaveBeenCalled();
+    query.mockRestore();
+
+    // Removed by hand but still a mod on Twitch: the next sync adds them back.
+    await moderators.remove(streamer, "twitch", "quietmod");
+    await moderators.syncFromPlatform(streamer, "twitch", mods);
+    expect((await moderators.list(streamer)).map((m) => m.login)).toEqual(["quietmod"]);
+  });
+
+  it("remembers the bot's name until another bot is connected", async () => {
+    const connect = (login: string) => accounts.setBot("youtube", { id: login, login, displayName: login }, tokens);
+    await connect("first_bot");
+    expect(await accounts.botLogin("youtube")).toBe("first_bot");
+
+    const query = vi.spyOn(db, "query");
+    await accounts.botLogin("youtube");
+    expect(query).not.toHaveBeenCalled();
+    query.mockRestore();
+
+    await connect("second_bot");
+    expect(await accounts.botLogin("youtube")).toBe("second_bot");
   });
 });
 

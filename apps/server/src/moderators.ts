@@ -20,6 +20,12 @@ export class Moderators {
   /** Moderators learned from chat or the platform, per streamer, so chat messages from regular viewers never touch the database. */
   private readonly known = new Map<string, Promise<Set<string>>>();
 
+  /**
+   * The platform list each streamer had at the last sync. Syncs run around the clock, and the
+   * database can only go to sleep (and stay free) if an unchanged list does not touch it.
+   */
+  private readonly synced = new Map<string, string>();
+
   constructor(private readonly db: Database) {}
 
   /** Called for every chat message. Keeps the list in step with the badges people actually have. */
@@ -37,11 +43,16 @@ export class Moderators {
         [streamerId, platform, user.login.toLowerCase()],
       );
       this.known.delete(streamerId);
+      this.synced.delete(`${streamerId}:${platform}`);
     }
   }
 
   /** Replaces what the platform said last time with its current moderator list. */
   async syncFromPlatform(streamerId: string, platform: Platform, users: PlatformUser[]): Promise<void> {
+    const key = `${streamerId}:${platform}`;
+    const list = JSON.stringify(users.map((user) => [user.id, user.login.toLowerCase()]).sort());
+    if (this.synced.get(key) === list) return;
+
     const logins = users.map((user) => user.login.toLowerCase());
     await this.db.query(
       "DELETE FROM moderators WHERE streamer_id = $1 AND platform = $2 AND source = 'platform' AND NOT (login = ANY($3))",
@@ -49,6 +60,7 @@ export class Moderators {
     );
     for (const user of users) await this.upsert(streamerId, platform, user, "platform");
     this.known.delete(streamerId);
+    this.synced.set(key, list);
   }
 
   async add(streamerId: string, platform: Platform, login: string): Promise<void> {
@@ -68,6 +80,7 @@ export class Moderators {
       normalizeLogin(login),
     ]);
     this.known.delete(streamerId);
+    this.synced.delete(`${streamerId}:${platform}`);
   }
 
   async list(streamerId: string): Promise<Moderator[]> {
