@@ -9,6 +9,7 @@ dist/
 
 .playwright-mcp/
 
-# Personal Claude Code setup
+# Personal editor and tool setup
 .claude/
+CLAUDE.md
 .mcp.json

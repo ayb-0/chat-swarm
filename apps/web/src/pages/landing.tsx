@@ -133,7 +133,6 @@ function Landing() {
       </section>
 
       <section className="home-demo">
-        <h2>See it in 28 seconds</h2>
         <video
           controls
           playsInline
@@ -142,7 +141,7 @@ function Landing() {
           src="/demo.mp4"
           aria-label="Demo: three ideas from chat change a game"
         />
-        <p className="muted">Simulated tips, real builds: Claude Code made every change through ChatSwarm. The waiting is cut.</p>
+        <p className="muted">Simulated tips, real AI builds. The waiting is cut.</p>
       </section>
 
       <section className="home-loop">
