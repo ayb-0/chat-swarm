@@ -291,16 +291,16 @@ textarea {
   font-size: 18px;
 }
 .home-hero {
-  max-width: 660px;
-  margin: 0 auto 44px;
-  text-align: center;
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 40px;
+  align-items: center;
+  margin-bottom: 64px;
 }
 .home-hero h1 {
-  font-size: 58px;
-  line-height: 1.05;
-  letter-spacing: -1px;
-  margin: 0 0 18px;
-  text-wrap: balance;
+  font-size: 42px;
+  line-height: 1.1;
+  margin: 0 0 16px;
 }
 .home-lead {
   font-size: 17px;
@@ -313,14 +313,6 @@ textarea {
   gap: 10px;
   max-width: 300px;
   margin-bottom: 12px;
-}
-.home-hero .home-logins {
-  flex-flow: row wrap;
-  justify-content: center;
-  max-width: none;
-}
-.home-hero .home-logins .button {
-  flex: 0 1 220px;
 }
 .home-logins .button {
   text-align: center;
@@ -373,15 +365,73 @@ textarea {
 }
 @media (max-width: 760px) {
   /* minmax(0, 1fr): a long code snippet must not make the column wider than the phone. */
+  .home-hero,
   .home-steps,
   .home-features {
     grid-template-columns: minmax(0, 1fr);
   }
   .home-hero h1 {
-    font-size: 44px;
+    font-size: 32px;
   }
 }
 
+/* Same look as the alert in the OBS overlay. */
+.alert-preview {
+  padding: 3px;
+  border-radius: 18px;
+  background: linear-gradient(120deg, #7c3aed, #22d3ee, #f472b6, #7c3aed);
+  background-size: 300% 300%;
+  animation: alert-shimmer 4s linear infinite;
+  box-shadow:
+    0 0 32px rgba(124, 58, 237, 0.45),
+    0 0 80px rgba(34, 211, 238, 0.2);
+}
+.alert-preview-inner {
+  background: rgba(12, 10, 24, 0.95);
+  border-radius: 15px;
+  padding: 20px 24px;
+  color: #fff;
+}
+.alert-preview-title {
+  font-size: 21px;
+  font-weight: 700;
+}
+.alert-preview-title span {
+  color: #22d3ee;
+  margin-left: 6px;
+}
+.alert-preview-idea {
+  margin-top: 6px;
+  font-size: 18px;
+  color: #e9e5ff;
+}
+.alert-preview-label {
+  margin-top: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  color: #a78bfa;
+}
+@keyframes alert-shimmer {
+  to {
+    background-position: 300% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .alert-preview {
+    animation: none;
+  }
+}
+
+.alert-preview-inner > * {
+  animation: alert-in 400ms ease;
+}
+@keyframes alert-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
 .home-demo {
   margin-bottom: 72px;
 }
@@ -435,6 +485,47 @@ textarea {
 .demo-buttons button:hover {
   background: #7c3aed;
 }
+/* The volume slides out of the sound button: on hover, or on touch screens while the sound is on. */
+.demo-sound {
+  display: flex;
+  align-items: center;
+  border-radius: 20px;
+}
+.demo-sound input {
+  width: 0;
+  height: 40px;
+  margin: 0;
+  opacity: 0;
+  accent-color: #fff;
+  cursor: pointer;
+  transition:
+    width 150ms ease,
+    opacity 150ms ease;
+}
+.demo-sound:hover,
+.demo-sound:focus-within {
+  background: rgba(0, 0, 0, 0.65);
+}
+.demo-sound:hover input,
+.demo-sound:focus-within input {
+  width: 96px;
+  margin: 0 2px 0 14px;
+  opacity: 1;
+}
+.demo-sound:hover button,
+.demo-sound:focus-within button {
+  background: transparent;
+}
+@media (hover: none) {
+  .demo-sound.on {
+    background: rgba(0, 0, 0, 0.65);
+  }
+  .demo-sound.on input {
+    width: 96px;
+    margin: 0 2px 0 14px;
+    opacity: 1;
+  }
+}
 /* Pause stays out of the way until someone reaches for the video. */
 .demo-buttons .quiet {
   opacity: 0;
@@ -475,6 +566,11 @@ textarea {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+@media (prefers-reduced-motion: reduce) {
+  .alert-preview-inner > * {
+    animation: none;
+  }
+}
 
 /* Phones: less padding, the page title on its own line, buttons below it. */
 @media (max-width: 600px) {
@@ -501,7 +597,7 @@ textarea {
     flex-basis: 100%;
   }
   .home-hero h1 {
-    font-size: 38px;
+    font-size: 28px;
   }
 }
 

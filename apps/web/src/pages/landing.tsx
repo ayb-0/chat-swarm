@@ -51,6 +51,15 @@ const FEATURES = [
   ["Chaos, contained", "Mods approve everything, viewer text is treated as untrusted, and Panic stops the swarm instantly."],
 ];
 
+/** Invented viewers and ideas for the alert preview, the kind of thing chat sends on a vibecoding stream. */
+const EXAMPLES = [
+  { viewer: "ThomasX72", amount: "€15", idea: "make the floor lava" },
+  { viewer: "juicer_99", amount: "500 bits", idea: "add a boss that is just a giant juice box" },
+  { viewer: "kekw_enjoyer", amount: "1000 Kicks", idea: "every time you jump, the music speeds up" },
+  { viewer: "modcheck", amount: "$10", idea: "give the player a rubber chicken that does 9999 damage" },
+  { viewer: "rotbrain", amount: "€20", idea: "rename every enemy to the last person who tipped" },
+];
+
 /** A made-up slice of chat with the bot's real replies (see announce() in chat/bot.ts), so streamers see the loop in one glance. */
 const CHAT: { user: string; text: string; bot?: boolean }[] = [
   { user: "juicer_99", text: "!swarm add a boss that is just a giant juice box" },
@@ -92,33 +101,36 @@ function Landing() {
       </nav>
 
       <section className="home-hero">
-        <h1>Let chat FUCKING SWARM IT</h1>
-        <p className="home-lead">
-          Your viewers throw ideas at your AI with <code>!swarm</code> and a tip. Mods filter the slop, your AI builds the rest
-          live on stream, and every idea pays.
-        </p>
-        {failed && <p className="error">Login failed. Try again.</p>}
-        <div className="home-logins">
-          {logins.map(({ platform, label, color }) => (
-            <a
-              key={platform}
-              className="button primary brand"
-              href={`/auth/${platform}`}
-              style={{ background: color, borderColor: color }}
-            >
-              {label}
-            </a>
-          ))}
-          {features?.devMode && (
-            <a className="button" href="/auth/dev">
-              Log in as a test streamer
-            </a>
-          )}
-          {features && logins.length === 0 && !features.devMode && (
-            <p className="muted">No logins are set up on this server yet.</p>
-          )}
+        <div>
+          <h1>Let chat FUCKING SWARM IT</h1>
+          <p className="home-lead">
+            Your viewers throw ideas at your AI with <code>!swarm</code> and a tip. Mods filter the slop, your AI builds the rest
+            live on stream, and every idea pays.
+          </p>
+          {failed && <p className="error">Login failed. Try again.</p>}
+          <div className="home-logins">
+            {logins.map(({ platform, label, color }) => (
+              <a
+                key={platform}
+                className="button primary brand"
+                href={`/auth/${platform}`}
+                style={{ background: color, borderColor: color }}
+              >
+                {label}
+              </a>
+            ))}
+            {features?.devMode && (
+              <a className="button" href="/auth/dev">
+                Log in as a test streamer
+              </a>
+            )}
+            {features && logins.length === 0 && !features.devMode && (
+              <p className="muted">No logins are set up on this server yet.</p>
+            )}
+          </div>
+          <p className="muted">Free and open source. Works with Twitch and Kick, YouTube coming soon.</p>
         </div>
-        <p className="muted">Free and open source. Works with Twitch and Kick, YouTube coming soon.</p>
+        <AlertPreview />
       </section>
 
       <section className="home-demo">
@@ -165,6 +177,29 @@ function Landing() {
         <a href={REPO}>Open source on GitHub</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a>
       </footer>
     </main>
+  );
+}
+
+/** The real on-stream alert, cycling through example ideas. */
+function AlertPreview() {
+  const [index, setIndex] = useState(0);
+  useEffect(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = setInterval(() => setIndex((i) => (i + 1) % EXAMPLES.length), 3200);
+    return () => clearInterval(timer);
+  }, []);
+  const { viewer, amount, idea } = EXAMPLES[index]!;
+
+  return (
+    <div className="alert-preview" aria-label="Example of the alert on stream">
+      <div className="alert-preview-inner" key={index}>
+        <div className="alert-preview-title">
+          {viewer} joined the swarm <span>{amount}</span>
+        </div>
+        <div className="alert-preview-idea">{idea}</div>
+        <div className="alert-preview-label">ChatSwarm</div>
+      </div>
+    </div>
   );
 }
 
