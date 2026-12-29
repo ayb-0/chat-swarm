@@ -432,6 +432,17 @@ textarea {
     transform: translateY(-6px);
   }
 }
+.home-demo {
+  margin-bottom: 64px;
+}
+.home-demo video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: #0b0b0d;
+}
 .home-loop {
   display: grid;
   grid-template-columns: 1fr 1fr;

@@ -35,8 +35,15 @@ describe("extractPrompt", () => {
     expect(extractPrompt(donation("!swarm add cars", 100, "BITS"), DEFAULT_RULES)).toBeNull();
   });
 
-  it("has no minimum for currencies without one", () => {
-    expect(extractPrompt(donation("!swarm add cars", 1, "JPY"), DEFAULT_RULES)).toBe("add cars");
+  it("asks about the dollar price in currencies without their own minimum", () => {
+    expect(extractPrompt(donation("!swarm add cars", 1, "JPY"), DEFAULT_RULES)).toBeNull();
+    expect(extractPrompt(donation("!swarm add cars", 1000, "JPY"), DEFAULT_RULES)).toBe("add cars");
+    expect(extractPrompt(donation("!swarm add cars", 1, "XYZ"), DEFAULT_RULES)).toBeNull();
+  });
+
+  it("keeps test ideas free", () => {
+    const test = { ...donation("!swarm add cars", 0, "TEST"), source: "test" as const };
+    expect(extractPrompt(test, DEFAULT_RULES)).toBe("add cars");
   });
 
   it("skips leading cheermotes and removes CheerN inside the prompt", () => {

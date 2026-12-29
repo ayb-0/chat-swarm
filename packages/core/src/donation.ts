@@ -38,7 +38,7 @@ export interface SwarmRules {
   keyword: string;
   /** Longer prompts are cut, not rejected. */
   maxLength: number;
-  /** Minimum amount per currency. Currencies without an entry have no minimum. */
+  /** Minimum amount per currency. Other currencies need roughly the USD minimum. */
   minimums: Record<string, number>;
 }
 
@@ -47,6 +47,43 @@ export const DEFAULT_RULES: SwarmRules = {
   maxLength: 300,
   minimums: { USD: 5, EUR: 5, GBP: 5, BITS: 500, KICKS: 500 },
 };
+
+/**
+ * About how much one dollar is, for currencies streamers set no price for.
+ * Rough on purpose: it only has to stop a 1 yen tip from buying an idea.
+ */
+const PER_DOLLAR: Record<string, number> = {
+  AUD: 1.5,
+  BRL: 5,
+  CAD: 1.4,
+  CHF: 0.9,
+  CLP: 900,
+  COP: 4000,
+  CZK: 22,
+  DKK: 7,
+  HKD: 8,
+  HUF: 350,
+  IDR: 16000,
+  INR: 85,
+  JPY: 150,
+  KRW: 1400,
+  MXN: 18,
+  NOK: 10,
+  NZD: 1.7,
+  PHP: 57,
+  PLN: 4,
+  RUB: 90,
+  SEK: 10,
+  SGD: 1.3,
+  THB: 34,
+  TRY: 40,
+  TWD: 32,
+  VND: 25000,
+};
+
+function minimumFor(currency: string, minimums: SwarmRules["minimums"]): number {
+  return minimums[currency] ?? (minimums.USD ?? 0) * (PER_DOLLAR[currency] ?? 1);
+}
 
 /** Longest viewer name shown anywhere. Twitch and Kick names fit; free-text tip names get cut. */
 const MAX_VIEWER_NAME = 25;
@@ -59,7 +96,12 @@ const MAX_VIEWER_NAME = 25;
  * ends up empty becomes "Anonymous".
  */
 export function cleanViewerName(name: string): string {
-  return name.normalize("NFKC").replace(/[^\p{L}\p{N}_-]/gu, "").slice(0, MAX_VIEWER_NAME) || "Anonymous";
+  return (
+    name
+      .normalize("NFKC")
+      .replace(/[^\p{L}\p{N}_-]/gu, "")
+      .slice(0, MAX_VIEWER_NAME) || "Anonymous"
+  );
 }
 
 /**
@@ -67,8 +109,9 @@ export function cleanViewerName(name: string): string {
  * is a normal donation (no keyword, empty prompt, or below the minimum).
  */
 export function extractPrompt(donation: Donation, rules: SwarmRules): string | null {
-  const minimum = rules.minimums[donation.money.currency.toUpperCase()] ?? 0;
-  if (donation.money.amount < minimum) return null;
+  const { amount, currency } = donation.money;
+  // Test ideas are free.
+  if (donation.source !== "test" && amount < minimumFor(currency.toUpperCase(), rules.minimums)) return null;
 
   const text = textAfterKeyword(donation.message, rules.keyword);
   if (!text) return null;

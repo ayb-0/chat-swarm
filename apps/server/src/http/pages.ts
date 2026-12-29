@@ -7,7 +7,17 @@ import { escapeHtml, withLinkPreview } from "./link-preview.js";
 import type { Sessions } from "./session.js";
 
 /** Files served as they are, each at its own name. */
-const PUBLIC_FILES = ["theme.js", "robots.txt", "logo.svg", "favicon.svg", "favicon.ico", "apple-touch-icon.png", "og.png"];
+const PUBLIC_FILES = [
+  "theme.js",
+  "robots.txt",
+  "logo.svg",
+  "favicon.svg",
+  "favicon.ico",
+  "apple-touch-icon.png",
+  "og.png",
+  "demo.mp4",
+  "demo.jpg",
+];
 
 interface PageOptions {
   sessions: Sessions;

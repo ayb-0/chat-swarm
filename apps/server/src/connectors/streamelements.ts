@@ -53,7 +53,7 @@ export function streamElementsConnector(
             const topic = (message.data as { topic?: string } | undefined)?.topic;
             if (message.error) {
               log.warn({ error: message.error }, "StreamElements refused the subscription");
-              status("error", "StreamElements refused your token. Paste it again in Tip services.");
+              status("error", "StreamElements refused your token. Paste it again in Donation tools.");
             } else {
               log.info(`StreamElements: listening on ${topic}`);
               if (topic === "channel.tips") status("ok");

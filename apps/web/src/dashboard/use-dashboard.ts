@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { ServerFeatures, Streamer, StreamerLinks } from "@chatswarm/core";
+import type { ConnectionStatus, ServerFeatures, Streamer, StreamerLinks } from "@chatswarm/core";
 import { api } from "../api";
 
 export interface Dashboard {
@@ -25,4 +25,29 @@ export function useDashboard() {
   }, [reload]);
 
   return { data, reload, setLinks: (links: StreamerLinks) => setData((current) => current && { ...current, links }) };
+}
+
+const STATUS_REFRESH_MS = 5000;
+
+/** How every connection is doing, kept fresh. Null until known, and for accounts without a swarm (`enabled` false). */
+export function useConnections(enabled: boolean): ConnectionStatus[] | null {
+  const [connections, setConnections] = useState<ConnectionStatus[] | null>(null);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let stopped = false;
+    const load = () =>
+      api<{ connections: ConnectionStatus[] }>("GET", "/api/status").then(
+        (r) => !stopped && setConnections(r.connections),
+        () => {},
+      );
+    void load();
+    const timer = setInterval(load, STATUS_REFRESH_MS);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [enabled]);
+
+  return connections;
 }

@@ -41,6 +41,9 @@ export type ApproveResult = "approved" | "queue_full" | "unchanged";
  */
 const DELIVERY_TIMEOUT_MS = 3 * 60_000;
 
+/** Handed to the AI, which has not reported a result yet. */
+const AT_THE_AI: PromptStatus[] = ["delivered", "building", "undoing"];
+
 /** Prompts kept in memory. Older finished ones stay in the store only. */
 const MEMORY_LIMIT = 300;
 
@@ -63,21 +66,21 @@ export type QueueChange = { type: "prompt"; prompt: Prompt } | { type: "paused";
 export class PromptQueue {
   private readonly prompts = new Map<string, Prompt>();
   private readonly changes = new EventEmitter();
-  /** Saves per prompt are chained so an older state never overwrites a newer one. */
+  /** Saves of the same thing (a prompt, or "paused") are chained so an older state never overwrites a newer one. */
   private readonly saving = new Map<string, Promise<void>>();
-  private paused = false;
 
   private constructor(
     private readonly options: QueueOptions,
     private nextNumber: number,
     private readonly blocked: Set<string>,
+    private paused: boolean,
   ) {
     this.changes.setMaxListeners(0);
   }
 
   static async open(options: QueueOptions): Promise<PromptQueue> {
     const blocked = new Set(await options.store.blockedViewers());
-    const queue = new PromptQueue(options, (await options.store.lastNumber()) + 1, blocked);
+    const queue = new PromptQueue(options, (await options.store.lastNumber()) + 1, blocked, await options.store.isPaused());
     for (const prompt of await options.store.loadRecent(MEMORY_LIMIT)) queue.prompts.set(prompt.id, prompt);
     return queue;
   }
@@ -165,11 +168,19 @@ export class PromptQueue {
     return [...this.blocked].sort();
   }
 
-  /** For a moderator when the AI crashed or gave up without reporting: clears the "building" state. */
+  /**
+   * For a moderator when the AI crashed or gave up without reporting. A build
+   * becomes "failed"; an undo goes back to "done", so it can be asked again.
+   */
   markFailed(id: string, by: Actor): Prompt | undefined {
     const prompt = this.prompts.get(id);
-    if (!prompt || (prompt.status !== "building" && prompt.status !== "delivered")) return undefined;
-    return this.move(prompt, "failed", by, "Marked as failed by a moderator");
+    if (!prompt || !AT_THE_AI.includes(prompt.status)) return undefined;
+    return this.move(prompt, prompt.status === "undoing" ? "done" : "failed", by, "Marked as failed by a moderator");
+  }
+
+  /** What the AI has right now, or undefined when it is free. */
+  inProgress(): Prompt | undefined {
+    return [...this.prompts.values()].find((prompt) => AT_THE_AI.includes(prompt.status));
   }
 
   /** Asks the AI to take a finished prompt back out of the game. */
@@ -188,10 +199,11 @@ export class PromptQueue {
     return this.move(prompt, to, { kind: "agent" }, note);
   }
 
-  /** While paused, nothing new is handed to the AI. Prompts keep coming in. */
+  /** While paused, nothing new is handed to the AI, also after a restart. Prompts keep coming in. */
   setPaused(paused: boolean): void {
     if (this.paused === paused) return;
     this.paused = paused;
+    this.save("paused", () => this.options.store.setPaused(paused));
     this.emit({ type: "paused", paused });
   }
 
@@ -289,15 +301,19 @@ export class PromptQueue {
 
   private changed(prompt: Prompt): void {
     const snapshot = structuredClone(prompt);
-    const previous = this.saving.get(prompt.id) ?? Promise.resolve();
+    this.save(prompt.id, () => this.options.store.save(snapshot));
+    this.emit({ type: "prompt", prompt });
+  }
+
+  private save(key: string, write: () => Promise<void>): void {
+    const previous = this.saving.get(key) ?? Promise.resolve();
     const next = previous
-      .then(() => this.options.store.save(snapshot))
+      .then(write)
       .catch((error: unknown) => this.options.onError?.(error))
       .finally(() => {
-        if (this.saving.get(prompt.id) === next) this.saving.delete(prompt.id);
+        if (this.saving.get(key) === next) this.saving.delete(key);
       });
-    this.saving.set(prompt.id, next);
-    this.emit({ type: "prompt", prompt });
+    this.saving.set(key, next);
   }
 
   /** Keeps memory bounded on long-running servers. Only drops finished prompts. */

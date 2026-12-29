@@ -31,6 +31,8 @@ export interface Swarm {
 const PLATFORM_LABELS: Record<Platform, string> = { twitch: "Twitch", youtube: "YouTube", kick: "Kick" };
 /** The AI long-polls every 50 seconds, so a gap longer than this means it stopped. */
 const AGENT_TIMEOUT_MS = 2 * 60_000;
+/** The same while it works on an idea: big ones take a while. */
+const AGENT_BUILD_TIMEOUT_MS = 30 * 60_000;
 
 export interface SwarmDependencies {
   db: Database;
@@ -318,7 +320,14 @@ class Running implements Swarm {
     const status = { id: "ai", label: "Your AI" };
     if (this.agentLastSeen === undefined) return { ...status, state: "off", detail: "Not connected yet. See Connect your AI." };
     const ago = Date.now() - this.agentLastSeen;
-    if (ago < AGENT_TIMEOUT_MS) return { ...status, state: "ok" };
+    // It does not call in while it builds, so silence with an idea in hand is normal for a while.
+    const idea = this.queue.inProgress();
+    if (idea && ago < AGENT_BUILD_TIMEOUT_MS) return { ...status, state: "ok", detail: `Working on #${idea.number}.` };
+    if (ago < AGENT_TIMEOUT_MS) {
+      return this.queue.isPaused()
+        ? { ...status, state: "ok", detail: "The swarm is paused. Resume it in your queue." }
+        : { ...status, state: "ok" };
+    }
     return { ...status, state: "off", detail: `Last seen ${Math.round(ago / 60_000)} minutes ago.` };
   }
 }

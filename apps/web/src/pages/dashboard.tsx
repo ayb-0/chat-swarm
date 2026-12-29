@@ -14,7 +14,7 @@ import {
   Status,
   TryIt,
 } from "../dashboard/sections";
-import { useDashboard } from "../dashboard/use-dashboard";
+import { useConnections, useDashboard } from "../dashboard/use-dashboard";
 import { ThemeToggle } from "../theme";
 import { ToastProvider } from "../toast";
 import "../styles.css";
@@ -22,6 +22,7 @@ import "../styles.css";
 /** The streamer's setup page: six steps from login to a first test prompt. */
 function DashboardPage() {
   const { data, reload, setLinks } = useDashboard();
+  const connections = useConnections(data?.streamer.streaming ?? false);
   if (!data) return null;
 
   const logout = async () => {
@@ -42,11 +43,11 @@ function DashboardPage() {
         <ModeratorOnly reload={reload} />
       ) : (
         <>
-          <Status />
+          <Status connections={connections} />
           <Channels data={data} reload={reload} />
           <DonationTools data={data} reload={reload} />
           <Rules data={data} reload={reload} />
-          <ConnectAI links={data.links} />
+          <ConnectAI links={data.links} connections={connections} />
           <Obs links={data.links} onReset={setLinks} />
           <TryIt links={data.links} />
           <PublicPage data={data} />

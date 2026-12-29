@@ -24,6 +24,7 @@ const ACTIONS: Partial<
   delivered: [{ action: "fail", label: "Mark as failed" }],
   building: [{ action: "fail", label: "Mark as failed" }],
   done: [{ action: "undo", label: "Undo" }],
+  undoing: [{ action: "fail", label: "Undo failed" }],
 };
 
 /**

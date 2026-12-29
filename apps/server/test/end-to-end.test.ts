@@ -129,6 +129,8 @@ describe("ChatSwarm end to end", () => {
       ["favicon.ico", "image/"],
       ["apple-touch-icon.png", "image/png"],
       ["og.png", "image/png"],
+      ["demo.jpg", "image/jpeg"],
+      ["demo.mp4", "video/mp4"],
     ]) {
       const response = await fetch(`${baseUrl}/${file}`);
       expect(response.status).toBe(200);

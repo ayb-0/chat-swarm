@@ -33,6 +33,27 @@ describe("PromptQueue", () => {
     expect(prompt).toMatchObject({ number: 1, text: "make the floor lava", status: "pending" });
   });
 
+  it("stays paused after a restart", async () => {
+    const store = memoryPromptStore();
+    const before = await createQueue(undefined, false, store);
+    before.panic(moderator);
+    await before.flush();
+    expect((await createQueue(undefined, false, store)).isPaused()).toBe(true);
+  });
+
+  it("lets a moderator clear an undo the AI never finished, so it can be asked again", async () => {
+    const queue = await createQueue();
+    const { id } = (await queue.receive(donation("!swarm add cars")))!;
+    queue.approve(id, moderator);
+    await queue.takeNext(0);
+    queue.report(id, "done");
+    queue.undo(id, moderator);
+    await queue.takeNext(0);
+    expect(queue.inProgress()?.id).toBe(id);
+    expect(queue.markFailed(id, moderator)?.status).toBe("done");
+    expect(queue.undo(id, moderator)?.status).toBe("undo_requested");
+  });
+
   it("ignores normal donations and duplicate deliveries", async () => {
     const queue = await createQueue();
     expect(await queue.receive(donation("great stream"))).toBeNull();

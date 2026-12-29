@@ -9,6 +9,8 @@
 export interface SetupStep {
   text: string;
   copy: string;
+  /** A button that does this step in one click. The copy field stays as the manual way. */
+  link?: { label: string; href: string };
   multiline?: boolean;
   /** This step's copy is the start message, which the streamer may rewrite. */
   startMessage?: boolean;
@@ -22,15 +24,23 @@ export const DEFAULT_START_MESSAGE =
  * Settings for the swarm's own Claude Code session only. Viewer ideas are
  * untrusted, so this session gets no web access, no files outside the project,
  * no secrets from .env, and no commands that publish or send things elsewhere.
- * File edits and ChatSwarm's tools need no approval, so the swarm does not
- * stall mid-stream; other commands still ask.
+ * File edits, ChatSwarm's tools and the git commands every idea ends with are
+ * allowed. Anything else is refused instead of asked ("dontAsk"): a question
+ * would stall the swarm mid-stream until the streamer noticed it.
  */
+const SWARM_GIT = ["status", "diff", "log", "add", "commit", "revert"];
 const CLAUDE_SETTINGS = {
   permissions: {
-    defaultMode: "acceptEdits",
+    defaultMode: "dontAsk",
     blockReadsOutsideWorkingDirectories: true,
     blockWritesOutsideWorkingDirectories: true,
-    allow: ["mcp__chatswarm"],
+    // Claude Code runs commands through PowerShell or Bash, depending on the computer.
+    allow: [
+      "mcp__chatswarm",
+      "Edit",
+      "Write",
+      ...["Bash", "PowerShell"].flatMap((shell) => SWARM_GIT.map((git) => `${shell}(git ${git} *)`)),
+    ],
     deny: [
       "WebFetch",
       "WebSearch",
@@ -99,17 +109,24 @@ function unixCommand(mcp: string, start: string): string {
   ].join(" && ");
 }
 
+/** Opens Claude's "Add custom connector" dialog with everything filled in. The streamer still confirms it there. */
+function claudeConnectorLink(mcp: string): string {
+  const params = new URLSearchParams({ modal: "add-custom-connector", connectorName: "ChatSwarm", connectorUrl: mcp });
+  return `https://claude.ai/customize/connectors?${params}`;
+}
+
 const claudeCodeText = (terminal: string) =>
   `For Claude Code in a terminal. Open a second ${terminal} in your game's folder, paste this and press Enter. Do it again every stream. This one is locked down most: no web, no other folders.`;
 
 export const AI_TOOLS: Record<
-  "Claude" | "Codex app" | "Terminal · Windows" | "Terminal · Mac/Linux",
+  "Claude" | "Codex app" | "Codex CLI" | "Terminal · Windows" | "Terminal · Mac/Linux",
   (mcp: string, start: string) => SetupStep[]
 > = {
   // No terminal: the link carries the key, and a connector added once in Claude also works in Claude Code desktop.
   Claude: (mcp, start) => [
     {
-      text: "Once: in Claude go to Settings › Connectors › Add custom connector. Name it ChatSwarm and paste this link. It works in the Claude app and in Claude Code.",
+      text: "Once: click the button and confirm in Claude. It works in the Claude app and in Claude Code. Or add it by hand under Settings › Connectors › Add custom connector with this link:",
+      link: { label: "Add ChatSwarm to Claude", href: claudeConnectorLink(mcp) },
       copy: mcp,
     },
     {
@@ -125,6 +142,15 @@ export const AI_TOOLS: Record<
     },
     {
       text: "Every stream: start a new task in your game's folder and send this:",
+      copy: start,
+      startMessage: true,
+    },
+  ],
+  // The key is letters, digits, "-" and "_" only, so double quotes are safe in every shell.
+  "Codex CLI": (mcp, start) => [
+    { text: "Once: paste this in a terminal.", copy: `codex mcp add chatswarm --url "${mcp}"` },
+    {
+      text: "Every stream: open a second terminal in your game's folder, run codex and send this:",
       copy: start,
       startMessage: true,
     },

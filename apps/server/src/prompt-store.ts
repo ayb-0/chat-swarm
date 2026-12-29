@@ -15,6 +15,8 @@ export interface PromptStore {
   /** Viewers whose ideas are ignored, lowercase. */
   blockedViewers(): Promise<string[]>;
   setBlocked(viewer: string, blocked: boolean): Promise<void>;
+  isPaused(): Promise<boolean>;
+  setPaused(paused: boolean): Promise<void>;
 }
 
 export function postgresPromptStore(db: Database, streamerId: string): PromptStore {
@@ -74,6 +76,15 @@ export function postgresPromptStore(db: Database, streamerId: string): PromptSto
         [streamerId, viewer],
       );
     },
+
+    async isPaused() {
+      const [row] = await db.query<{ paused: boolean }>("SELECT paused FROM streamers WHERE id = $1", [streamerId]);
+      return row?.paused ?? false;
+    },
+
+    async setPaused(paused) {
+      await db.query("UPDATE streamers SET paused = $2 WHERE id = $1", [streamerId, paused]);
+    },
   };
 }
 
@@ -82,6 +93,7 @@ export function memoryPromptStore(): PromptStore {
   const prompts = new Map<string, Prompt>();
   const seen = new Set<string>();
   const blocked = new Set<string>();
+  let paused = false;
   return {
     async loadRecent(limit) {
       return [...prompts.values()].slice(-limit);
@@ -106,6 +118,12 @@ export function memoryPromptStore(): PromptStore {
     async setBlocked(viewer, isBlocked) {
       if (isBlocked) blocked.add(viewer);
       else blocked.delete(viewer);
+    },
+    async isPaused() {
+      return paused;
+    },
+    async setPaused(isPaused) {
+      paused = isPaused;
     },
   };
 }

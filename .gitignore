@@ -8,3 +8,7 @@ dist/
 .DS_Store
 
 .playwright-mcp/
+
+# Personal Claude Code setup
+.claude/
+.mcp.json

@@ -246,7 +246,8 @@ export function Rules({ data, reload }: SectionProps) {
 /** Kept in the browser: it is the streamer's own wording, and nothing on the server needs it. */
 const START_MESSAGE_KEY = "chatswarm.startMessage";
 
-export function ConnectAI({ links }: { links: StreamerLinks }) {
+export function ConnectAI({ links, connections }: { links: StreamerLinks; connections: ConnectionStatus[] | null }) {
+  const ai = connections?.find((connection) => connection.id === "ai");
   const [tool, setTool] = useState<AiTool>(defaultAiTool());
   const [start, setStartState] = useState(() => localStorage.getItem(START_MESSAGE_KEY) || DEFAULT_START_MESSAGE);
   const setStart = (text: string) => {
@@ -257,11 +258,7 @@ export function ConnectAI({ links }: { links: StreamerLinks }) {
   const steps = AI_TOOLS[tool](links.mcp, start);
   const editor = <StartMessage value={start} defaultValue={DEFAULT_START_MESSAGE} onChange={setStart} />;
   return (
-    <Card
-      step={4}
-      title="Connect your AI"
-      hint="Chat gets its own AI session, so yours stays free. Pick the app you use:"
-    >
+    <Card step={4} title="Connect your AI" hint="Chat gets its own AI session, so yours stays free. Pick the app you use:">
       <div className="tabs">
         {(Object.keys(AI_TOOLS) as AiTool[]).map((name) => (
           <button key={name} className={name === tool ? "primary" : ""} onClick={() => setTool(name)}>
@@ -276,18 +273,32 @@ export function ConnectAI({ links }: { links: StreamerLinks }) {
           {editor}
         </>
       )}
-      {steps.map(({ text, copy, multiline, startMessage }, index) => (
+      {steps.map(({ text, copy, link, multiline, startMessage }, index) => (
         <div key={index}>
           <p className="hint">
             {steps.length > 1 && `${index + 1}. `}
             {text}
           </p>
+          {link && (
+            <a className="button primary" style={{ display: "inline-block", marginBottom: 8 }} href={link.href} target="_blank" rel="noreferrer">
+              {link.label}
+            </a>
+          )}
           {startMessage ? editor : <CopyField value={copy} multiline={multiline ?? false} />}
         </div>
       ))}
-      <p className="muted">
-        Keep this private. Ideas come from strangers, so use a project without passwords or private files.
-      </p>
+      {ai && (
+        <div className="row" role="status">
+          <span className="grow">
+            {ai.state === "ok" ? "Your AI is connected." : "Waiting for your AI. This changes by itself once it starts."}
+            {ai.state === "ok" && ai.detail && <span className="muted"> {ai.detail}</span>}
+          </span>
+          <span className={`state ${ai.state === "ok" ? "ok" : "connecting"}`}>
+            {ai.state === "ok" ? "Connected" : "Waiting"}
+          </span>
+        </div>
+      )}
+      <p className="muted">Keep this private. Ideas come from strangers, so use a project without passwords or private files.</p>
     </Card>
   );
 }
@@ -295,24 +306,7 @@ export function ConnectAI({ links }: { links: StreamerLinks }) {
 const STATE_TEXT: Record<ConnectionState, string> = { ok: "Working", connecting: "Connecting", error: "Problem", off: "Off" };
 
 /** Live health of every connection, so a streamer sees what broke before chat does. */
-export function Status() {
-  const [connections, setConnections] = useState<ConnectionStatus[] | null>(null);
-
-  useEffect(() => {
-    let stopped = false;
-    const load = () =>
-      api<{ connections: ConnectionStatus[] }>("GET", "/api/status").then(
-        (r) => !stopped && setConnections(r.connections),
-        () => {},
-      );
-    void load();
-    const timer = setInterval(load, 15_000);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-    };
-  }, []);
-
+export function Status({ connections }: { connections: ConnectionStatus[] | null }) {
   if (!connections) return null;
   return (
     <Card title="Status">
@@ -437,8 +431,8 @@ export function Moderators({ data }: { data: Dashboard }) {
       title="Moderators"
       hint={
         <>
-          Your mods log in at <a href="/mod">{location.host}/mod</a>. Twitch mods are added by themselves. Kick mods show up
-          after they chat once. You can also add someone here.
+          Your mods log in at <a href="/mod">{location.host}/mod</a>. Twitch mods are added by themselves. Kick mods show up after
+          they chat once. You can also add someone here.
         </>
       }
     >
@@ -487,11 +481,7 @@ export function TryIt({ links }: { links: StreamerLinks }) {
   const send = () => run(() => api("POST", "/api/test-prompt", { text }), "Test idea sent. Approve it in your queue.");
 
   return (
-    <Card
-      step={6}
-      title="Try it"
-      hint="Sends a free test idea. Approve it in your queue, then watch your AI and your alert."
-    >
+    <Card step={6} title="Try it" hint="Sends a free test idea. Approve it in your queue, then watch your AI and your alert.">
       <div className="copy">
         <input type="text" value={text} onChange={(e) => setText(e.target.value)} />
         <button className="primary" onClick={send} disabled={!text.trim()}>

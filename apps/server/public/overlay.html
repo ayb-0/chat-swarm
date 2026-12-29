@@ -179,7 +179,8 @@
       const statusEl = document.getElementById("status");
       const alerts = [];
       const lastStatus = new Map();
-      let showingAlert = false;
+      let showingAlert = null;
+      let alertTimer;
       let statusTimer;
 
       function connect() {
@@ -215,6 +216,12 @@
           alerts.push(prompt);
           showNextAlert();
         }
+        // Skip or Panic after approval: it must not show up on stream any more.
+        if (prompt.status === "skipped") {
+          const waiting = alerts.findIndex((alert) => alert.id === prompt.id);
+          if (waiting !== -1) alerts.splice(waiting, 1);
+          if (showingAlert === prompt.id) hideAlert();
+        }
         if (prompt.status === "building")
           showStatus(`<span class="dot"></span>Building #${prompt.number}: ${escape(prompt.text)}`);
         if (prompt.status === "done") showStatus(`✓ #${prompt.number} is in the game`, 6000);
@@ -230,15 +237,19 @@
         document.getElementById("alert-amount").textContent = formatMoney(money);
         document.getElementById("alert-idea").textContent = prompt.text;
 
-        showingAlert = true;
+        showingAlert = prompt.id;
         alertEl.classList.add("visible");
-        setTimeout(() => {
-          alertEl.classList.remove("visible");
-          setTimeout(() => {
-            showingAlert = false;
-            showNextAlert();
-          }, 600);
-        }, ALERT_MS);
+        alertTimer = setTimeout(hideAlert, ALERT_MS);
+      }
+
+      /** Fades the alert out, then shows the next one. */
+      function hideAlert() {
+        clearTimeout(alertTimer);
+        alertEl.classList.remove("visible");
+        alertTimer = setTimeout(() => {
+          showingAlert = null;
+          showNextAlert();
+        }, 600);
       }
 
       function showStatus(html, hideAfterMs) {

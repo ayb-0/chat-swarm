@@ -132,6 +132,19 @@ function Landing() {
         <AlertPreview />
       </section>
 
+      <section className="home-demo">
+        <h2>See it in 28 seconds</h2>
+        <video
+          controls
+          playsInline
+          preload="none"
+          poster="/demo.jpg"
+          src="/demo.mp4"
+          aria-label="Demo: three ideas from chat change a game"
+        />
+        <p className="muted">Simulated tips, real builds: Claude Code made every change through ChatSwarm. The waiting is cut.</p>
+      </section>
+
       <section className="home-loop">
         <div>
           <h2>Built for vibecoding streams</h2>

@@ -62,6 +62,9 @@ describe("Claude Code one-paste setup", () => {
         dir = run.dir;
         expect(run.args.at(-1)).toMatch(new RegExp(`^${START}`));
         expect(run.settings.permissions.deny).toContain("WebFetch");
+        // Every idea ends in a commit; asking for it, or for anything else, would stall the stream.
+        expect(run.settings.permissions.defaultMode).toBe("dontAsk");
+        expect(run.settings.permissions.allow).toEqual(expect.arrayContaining(["Bash(git commit *)", "PowerShell(git commit *)"]));
         expect(run.mcp.mcpServers.chatswarm).toEqual({
           type: "http",
           url: "https://chatswarm.app/mcp",
@@ -83,6 +86,8 @@ describe("Claude Code one-paste setup", () => {
 
 describe("App setup without a terminal", () => {
   it("gives Claude and Codex the full link, key included, and the start message", () => {
+    const { link: button } = AI_TOOLS.Claude(MCP, "")[0]!;
+    expect(new URL(button!.href).searchParams.get("connectorUrl")).toBe(MCP);
     for (const tool of ["Claude", "Codex app"] as const) {
       const [link, start] = AI_TOOLS[tool](MCP, "my own message");
       expect(link!.copy).toBe(MCP);
