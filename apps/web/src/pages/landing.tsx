@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { Platform, ServerFeatures } from "@chatswarm/core";
 import { api } from "../api";
+import { DemoVideo } from "../demo-video";
 import { ThemeToggle } from "../theme";
 import "../styles.css";
 
@@ -133,14 +134,7 @@ function Landing() {
       </section>
 
       <section className="home-demo">
-        <video
-          controls
-          playsInline
-          preload="none"
-          poster="/demo.jpg"
-          src="/demo.mp4"
-          aria-label="Demo: three ideas from chat change a game"
-        />
+        <DemoVideo label="Demo: three ideas from chat change a game" />
         <p className="muted">Simulated tips, real AI builds. The waiting is cut.</p>
       </section>
 

@@ -131,6 +131,8 @@ describe("ChatSwarm end to end", () => {
       ["og.png", "image/png"],
       ["demo.jpg", "image/jpeg"],
       ["demo.mp4", "video/mp4"],
+      ["demo-tall.jpg", "image/jpeg"],
+      ["demo-tall.mp4", "video/mp4"],
     ]) {
       const response = await fetch(`${baseUrl}/${file}`);
       expect(response.status).toBe(200);

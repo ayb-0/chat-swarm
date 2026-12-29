@@ -17,6 +17,8 @@ const PUBLIC_FILES = [
   "og.png",
   "demo.mp4",
   "demo.jpg",
+  "demo-tall.mp4",
+  "demo-tall.jpg",
 ];
 
 interface PageOptions {
