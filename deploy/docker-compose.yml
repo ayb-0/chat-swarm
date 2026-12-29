@@ -1,0 +1,71 @@
+# Runs all of ChatSwarm on one server: HTTPS, the app, its database and daily backups.
+# Settings and secrets come from deploy/.env (see README, "Your own server").
+name: chatswarm
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+services:
+  # Gets and renews the HTTPS certificates by itself.
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    depends_on: [chatswarm]
+    logging: *logging
+
+  chatswarm:
+    build: ..
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "3000"
+      PUBLIC_URL: https://${DOMAIN}
+      DATABASE_URL: postgres://chatswarm:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/.env}@postgres:5432/chatswarm
+    # Longer than the server's own shutdown, so every queue change is saved.
+    stop_grace_period: 30s
+    depends_on:
+      postgres: { condition: service_healthy }
+    logging: *logging
+
+  # Not reachable from the internet: no ports.
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment: &database
+      POSTGRES_USER: chatswarm
+      POSTGRES_DB: chatswarm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: pg_isready -U chatswarm -d chatswarm
+      interval: 5s
+      retries: 20
+    logging: *logging
+
+  # One backup a day in deploy/backups, kept for two weeks. After a failure it tries again in 10 minutes.
+  # Copy them off the server now and then.
+  backup:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      <<: *database
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./backups:/backups
+      - ./backup.sh:/backup.sh:ro
+    command: sh -c 'while true; do if sh /backup.sh; then sleep 86400; else sleep 600; fi; done'
+    depends_on:
+      postgres: { condition: service_healthy }
+    logging: *logging
+
+volumes:
+  caddy:
+  postgres:

@@ -13,3 +13,4 @@ dist/
 .claude/
 CLAUDE.md
 .mcp.json
+deploy/backups/

@@ -1,6 +1,9 @@
-node_modules
+**/node_modules
 .data
-.env
+**/.env
 .git
+.git-private-backup
 apps/web/dist
 apps/server/dist
+deploy
+marketing

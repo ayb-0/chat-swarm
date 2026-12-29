@@ -1,0 +1,20 @@
+# HTTPS and compression in front of the app. DOMAIN comes from docker-compose.yml.
+{
+	# Error logs include the address, and addresses can hold a streamer's secret key.
+	log {
+		format filter {
+			request>uri query {
+				replace key ***
+			}
+		}
+	}
+}
+
+{$DOMAIN} {
+	encode
+	reverse_proxy chatswarm:3000
+}
+
+www.{$DOMAIN} {
+	redir https://{$DOMAIN}{uri} permanent
+}

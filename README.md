@@ -20,8 +20,8 @@ Open http://localhost:3000 and click **Log in as a test streamer**. The dashboar
 
 1. **Channels** – connect Twitch, YouTube or Kick.
 2. **Donation tools** – connect Streamlabs or StreamElements.
-3. **Rules** – keyword, minimum amounts, chat bot.
-4. **Connect your AI** – add the MCP server and start a separate, restricted session for chat in your game project (Claude Code, Codex or the Claude app).
+3. **Rules** – what you are building, keyword, minimum amounts, chat bot.
+4. **Connect your AI** – add the MCP server and start a separate, restricted session for chat in your game project (Claude Code or Codex, in the app or the CLI).
 5. **OBS** – add the overlay as a Browser Source and the queue as a Custom Browser Dock.
 6. **Try it** – send a free test prompt, approve it in the queue, watch the AI build it.
 
@@ -83,13 +83,32 @@ Render checks `/health`. Prompts and donation records are deleted after 90 days.
 
 Free Render services sleep after 15 minutes without traffic. The OBS overlay and queue ping every few minutes, so ChatSwarm stays awake while a streamer has OBS open and wakes up (in about a minute) when they open it.
 
-### Docker
+### Your own server
+
+`deploy/` runs everything on one Linux server with Docker: HTTPS, the app, Postgres and a daily backup. Point your domain and its `www` name at the server first and open ports 80 and 443.
+
+```
+git clone https://github.com/ayb-0/chat-swarm.git
+cd chat-swarm/deploy
+cp .env.example .env     # fill it in
+docker compose up -d --build
+```
+
+Backups are in `deploy/backups` and kept for two weeks. To put one back:
+
+```
+sh restore.sh backups/<file>.dump
+```
+
+To put the newest code live, run `sh update.sh` in `deploy/`. It makes a backup first and restarts ChatSwarm, so do it when nobody is streaming.
+
+### Docker on your computer
 
 ```
 docker compose up
 ```
 
-runs ChatSwarm with Postgres on any server. Set `PUBLIC_URL`, `SESSION_SECRET`, `ENCRYPTION_KEY` and `ADMIN_KEY`, and register `PUBLIC_URL/auth/<name>/callback` in each OAuth app. Kick webhooks go to `PUBLIC_URL/webhooks/kick`.
+runs ChatSwarm with Postgres on port 3000, without HTTPS. Set `PUBLIC_URL`, `SESSION_SECRET`, `ENCRYPTION_KEY` and `ADMIN_KEY`, and register `PUBLIC_URL/auth/<name>/callback` in each OAuth app. Kick webhooks go to `PUBLIC_URL/webhooks/kick`.
 
 ## Checks
 

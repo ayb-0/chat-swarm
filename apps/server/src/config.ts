@@ -29,12 +29,13 @@ export interface Config {
  * Nothing is required for local development: missing secrets are generated
  * once and kept in the local data folder. In production (NODE_ENV=production)
  * they must be set explicitly, so they never end up in a container's disk.
+ * Blank counts as missing: a blank ADMIN_KEY would open /admin to everyone.
  */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const production = env.NODE_ENV === "production";
   const port = Number(env.PORT ?? 3000);
   const localDataDir = env.LOCAL_DATA_DIR ?? ".data";
-  const secret = (name: string) => env[name] ?? (production ? missing(name) : localSecret(localDataDir, name));
+  const secret = (name: string) => (env[name]?.trim() ? env[name] : production ? missing(name) : localSecret(localDataDir, name));
 
   return {
     port,
