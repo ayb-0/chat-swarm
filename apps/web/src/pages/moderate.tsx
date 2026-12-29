@@ -30,14 +30,12 @@ const ACTIONS: Partial<
 /**
  * The queue for one channel. Also used as an OBS dock, so it stays compact.
  * `access` is the query that opens it: a key, or a channel for a logged-in moderator.
- * Only key holders type a name; logged-in moderators act under their own.
  */
-function Queue({ access, title, askName }: { access: string; title: string; askName: boolean }) {
+function Queue({ access, title }: { access: string; title: string }) {
   const { prompts, paused, connected } = useLiveQueue(access);
-  const [name, setName] = useState(() => readName());
   const run = useAction();
 
-  const post = (path: string) => run(() => api("POST", `${path}?${access}`, { moderator: name.trim() || "moderator" }));
+  const post = (path: string) => run(() => api("POST", `${path}?${access}`));
   const panic = () =>
     confirm("Pause the swarm and skip everything waiting? An AI that is building right now keeps going until you stop it.") &&
     post("/api/queue/panic");
@@ -46,17 +44,6 @@ function Queue({ access, title, askName }: { access: string; title: string; askN
     <main className="page" style={{ padding: 12 }}>
       <header className="page-header" style={{ flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
         <h1 style={{ fontSize: 16 }}>{title}</h1>
-        {askName && (
-          <input
-            type="text"
-            placeholder="Your name"
-            aria-label="Your name for the moderator log"
-            maxLength={50}
-            style={{ width: 110 }}
-            value={name}
-            onChange={(e) => (setName(e.target.value), saveName(e.target.value))}
-          />
-        )}
         <button onClick={() => post(paused ? "/api/queue/resume" : "/api/queue/pause")}>{paused ? "Resume" : "Pause"}</button>
         <button className="danger" onClick={panic}>
           Panic
@@ -102,23 +89,6 @@ function PromptCard({ prompt, onAction }: { prompt: Prompt; onAction: (action: s
       ))}
     </div>
   );
-}
-
-/** The moderator's name is remembered in this browser. Storage can be blocked, e.g. in some OBS setups. */
-function readName(): string {
-  try {
-    return localStorage.getItem("chatswarm-moderator") ?? "";
-  } catch {
-    return "";
-  }
-}
-
-function saveName(name: string): void {
-  try {
-    localStorage.setItem("chatswarm-moderator", name.trim());
-  } catch {
-    // Not remembered; it still works for this session.
-  }
 }
 
 const LOGINS: { platform: Platform; label: string; color: string }[] = [
@@ -170,7 +140,6 @@ function ModHome() {
         key={channel.streamerId}
         access={`channel=${encodeURIComponent(channel.streamerId)}`}
         title={`${channel.displayName}'s queue`}
-        askName={false}
       />
     </>
   );
@@ -219,7 +188,5 @@ function NoChannels() {
 }
 
 createRoot(document.getElementById("root")!).render(
-  <ToastProvider>
-    {key ? <Queue access={`key=${encodeURIComponent(key)}`} title="ChatSwarm" askName /> : <ModHome />}
-  </ToastProvider>,
+  <ToastProvider>{key ? <Queue access={`key=${encodeURIComponent(key)}`} title="ChatSwarm" /> : <ModHome />}</ToastProvider>,
 );

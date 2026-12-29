@@ -173,7 +173,7 @@ describe("ChatSwarm end to end", () => {
     const waiting = agent.callTool({ name: "wait_for_next_prompt", arguments: { wait_seconds: 5 } });
 
     const modKey = keyOf(me.links.dock);
-    const approved = await call<Prompt>("POST", `/api/queue/${prompt.id}/approve?key=${modKey}`, { moderator: "mod" }, false);
+    const approved = await call<Prompt>("POST", `/api/queue/${prompt.id}/approve?key=${modKey}`, undefined, false);
     expect(approved.data.status).toBe("approved");
 
     const task = textOf(await waiting);
@@ -202,7 +202,7 @@ describe("ChatSwarm end to end", () => {
     const { data: me } = await call<Me>("GET", "/api/me");
     const { data: pending } = await call<Prompt>("POST", "/api/test-prompt", { text: "nobody approved me" });
     const { data: shown } = await call<Prompt>("POST", "/api/test-prompt", { text: "approved for the overlay" });
-    await call("POST", `/api/queue/${shown.id}/approve?key=${keyOf(me.links.dock)}`, { moderator: "a_mod" }, false);
+    await call("POST", `/api/queue/${shown.id}/approve?key=${keyOf(me.links.dock)}`, undefined, false);
 
     const socket = new WebSocket(`${baseUrl.replace("http", "ws")}/live?key=${keyOf(me.links.overlay)}`);
     const snapshot = await new Promise<{ prompts: Record<string, unknown>[] }>((resolve) =>
@@ -213,7 +213,7 @@ describe("ChatSwarm end to end", () => {
     const ids = snapshot.prompts.map((p) => p.id);
     expect(ids).toContain(shown.id);
     expect(ids).not.toContain(pending.id);
-    expect(JSON.stringify(snapshot)).not.toContain("a_mod");
+    expect(JSON.stringify(snapshot)).not.toContain("moderator");
     expect(snapshot.prompts.every((p) => !("safety" in p) && !("history" in p))).toBe(true);
   });
 
@@ -301,9 +301,15 @@ describe("Moderators", () => {
 
     // The mod renames; someone else then takes the old name.
     await db.query("UPDATE platform_accounts SET login = 'renamed' WHERE platform_user_id = 'id-renamer'");
-    const squatter = await accounts.login("twitch", { id: "id-squatter", login: "renamer", displayName: "renamer" }, tokens, undefined, {
-      asModerator: true,
-    });
+    const squatter = await accounts.login(
+      "twitch",
+      { id: "id-squatter", login: "renamer", displayName: "renamer" },
+      tokens,
+      undefined,
+      {
+        asModerator: true,
+      },
+    );
     const squatterCookie = `chatswarm_session=${encodeURIComponent(app.signCookie(squatter))}`;
 
     expect((await as(mod.cookie, "POST", `/api/queue/pause?channel=${channel}`)).status).toBe(200);
@@ -394,7 +400,7 @@ describe("Status, public page and admin", () => {
     const { data: me } = await call<Me>("GET", "/api/me");
     const { data: secret } = await call<Prompt>("POST", "/api/test-prompt", { text: "still pending" });
     const { data: shown } = await call<Prompt>("POST", "/api/test-prompt", { text: "approved idea" });
-    await call("POST", `/api/queue/${shown.id}/approve?key=${keyOf(me.links.dock)}`, { moderator: "mod" }, false);
+    await call("POST", `/api/queue/${shown.id}/approve?key=${keyOf(me.links.dock)}`, undefined, false);
 
     const { status, data } = await call<{ ideas: { number: number; text: string; status: string }[] }>(
       "GET",
@@ -464,7 +470,11 @@ describe("Sessions and limits", () => {
     const login = await fetch(`${baseUrl}/auth/dev`, { redirect: "manual" });
     const other = login.headers.get("set-cookie")!.split(";")[0]!;
     const send = (path: string, body: unknown) =>
-      fetch(`${baseUrl}${path}`, { method: "POST", headers: { "content-type": "application/json", cookie: other }, body: JSON.stringify(body) });
+      fetch(`${baseUrl}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: other },
+        body: JSON.stringify(body),
+      });
 
     expect((await send("/api/test-prompt", {})).status).toBe(400);
     expect((await send("/api/rehearsal", {})).status).toBe(200);

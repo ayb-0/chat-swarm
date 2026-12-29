@@ -1,5 +1,4 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { z } from "zod";
 import { overlayIdea, type Actor, type Prompt } from "@chatswarm/core";
 import type { KeyKind } from "../accounts.js";
 import type { Swarm } from "../swarms.js";
@@ -9,8 +8,8 @@ import type { Sessions } from "./session.js";
 /** Whose queue a request may use, and who is acting. */
 interface Access {
   swarm: Swarm;
-  /** Logged-in moderators act under their own name; key holders type one in. */
-  name: string | undefined;
+  /** A logged-in moderator's own name. A key does not say who holds it, so there it is just "moderator". */
+  name: string;
   /** The overlay key: read-only, and only sees approved ideas. */
   overlay: boolean;
 }
@@ -33,7 +32,7 @@ export function registerLive(
     if (key) {
       const found = await accounts.findByKey(key);
       if (!found || !allowed.includes(found.kind)) return undefined;
-      return { swarm: await swarms.get(found.streamerId), name: undefined, overlay: found.kind === "overlay" };
+      return { swarm: await swarms.get(found.streamerId), name: "moderator", overlay: found.kind === "overlay" };
     }
 
     const accountId = await sessions.accountId(request);
@@ -50,7 +49,9 @@ export function registerLive(
     const { queue } = access.swarm;
     // Moderators see everything; the overlay only what was let through.
     const view = access.overlay ? overlayIdea : (prompt: Prompt) => prompt;
-    socket.send(JSON.stringify({ type: "snapshot", prompts: queue.list().flatMap((p) => view(p) ?? []), paused: queue.isPaused() }));
+    socket.send(
+      JSON.stringify({ type: "snapshot", prompts: queue.list().flatMap((p) => view(p) ?? []), paused: queue.isPaused() }),
+    );
     const unsubscribe = queue.onChange((change) => {
       if (change.type === "paused") return socket.send(JSON.stringify(change));
       const prompt = view(change.prompt);
@@ -59,17 +60,13 @@ export function registerLive(
     socket.on("close", unsubscribe);
   });
 
-  const body = z.object({ moderator: z.string().min(1).max(50).default("moderator") });
-  const actorFor = (request: FastifyRequest, access: Access): Actor => ({
-    kind: "moderator",
-    name: access.name ?? body.parse(request.body ?? {}).moderator,
-  });
+  const actorFor = ({ name }: Access): Actor => ({ kind: "moderator", name });
 
   app.post<{ Params: { id: string; action: string } }>("/api/queue/:id/:action", async (request, reply) => {
     const access = await accessFor(request, ["moderator"]);
     if (!access) return reply.code(403).send({ error: "You can't moderate this queue" });
     const { queue } = access.swarm;
-    const actor = actorFor(request, access);
+    const actor = actorFor(access);
     const id = request.params.id;
     if (request.params.action === "approve") {
       const result = queue.approve(id, actor);
@@ -97,7 +94,7 @@ export function registerLive(
     const access = await accessFor(request, ["moderator"]);
     if (!access) return reply.code(403).send({ error: "You can't moderate this queue" });
     const { queue } = access.swarm;
-    const actor = actorFor(request, access);
+    const actor = actorFor(access);
     switch (request.params.action) {
       case "pause":
         queue.setPaused(true);
