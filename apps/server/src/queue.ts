@@ -13,7 +13,8 @@ import {
 } from "@chatswarm/core";
 import type { PromptStore } from "./prompt-store.js";
 
-export type SafetyCheck = (text: string) => Promise<SafetyVerdict>;
+/** Judges a viewer's idea. `game` is what the streamer says they are building, or empty. */
+export type SafetyCheck = (text: string, game: string) => Promise<SafetyVerdict>;
 
 export interface QueueOptions {
   store: PromptStore;
@@ -25,6 +26,8 @@ export interface QueueOptions {
 }
 
 export interface QueueSettings {
+  /** What the streamer is building, or empty. Goes to the safety check and the AI, so ideas fit. */
+  game: string;
   rules: SwarmRules;
   /** Approve prompts that pass the safety check without waiting for a moderator. */
   autoApprove: boolean;
@@ -51,6 +54,8 @@ const MEMORY_LIMIT = 300;
 export interface AgentTask {
   kind: "build" | "undo";
   prompt: Prompt;
+  /** What the streamer is building, or empty. */
+  game: string;
 }
 
 export type QueueChange = { type: "prompt"; prompt: Prompt } | { type: "paused"; paused: boolean };
@@ -99,7 +104,7 @@ export class PromptQueue {
     const donation = { ...received, viewer: cleanViewerName(received.viewer) };
     if (this.blocked.has(donation.viewer.toLowerCase())) return null;
 
-    const safety: SafetyVerdict = await this.options.safety(text);
+    const safety: SafetyVerdict = await this.options.safety(text, settings.game);
     const prompt: Prompt = {
       id: randomUUID(),
       number: this.nextNumber++,
@@ -270,6 +275,7 @@ export class PromptQueue {
   }
 
   private claimTask(): AgentTask | null {
+    const { game } = this.options.settings();
     for (const lost of this.withStatus("delivered")) {
       if (Date.now() - lost.history.at(-1)!.at.getTime() > DELIVERY_TIMEOUT_MS) {
         this.move(lost, "approved", { kind: "system" }, "The AI never confirmed it; sending it again");
@@ -277,10 +283,10 @@ export class PromptQueue {
     }
 
     const undo = this.oldestWithStatus("undo_requested");
-    if (undo) return { kind: "undo", prompt: this.move(undo, "undoing", { kind: "system" }) };
+    if (undo) return { kind: "undo", prompt: this.move(undo, "undoing", { kind: "system" }), game };
 
     const build = this.oldestWithStatus("approved");
-    if (build) return { kind: "build", prompt: this.move(build, "delivered", { kind: "system" }) };
+    if (build) return { kind: "build", prompt: this.move(build, "delivered", { kind: "system" }), game };
 
     return null;
   }

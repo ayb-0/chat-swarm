@@ -10,7 +10,7 @@ import type {
   StreamerSettings,
 } from "@chatswarm/core";
 import { api } from "../api";
-import { AI_TOOLS, DEFAULT_START_MESSAGE, defaultAiTool, type AiTool } from "./ai-setup";
+import { AI_TOOLS, DEFAULT_START_MESSAGE, aiSetup, type AiTool } from "./ai-setup";
 import { useAction } from "../toast";
 import { Card, ConnectionRow, CopyField, StartMessage } from "./parts";
 import type { Dashboard } from "./use-dashboard";
@@ -172,6 +172,20 @@ export function Rules({ data, reload }: SectionProps) {
     <Card step={3} title="Rules" hint="The defaults are fine to start with.">
       <form onSubmit={save}>
         <label className="field">
+          What are you building?
+          <input
+            type="text"
+            maxLength={100}
+            placeholder="a 2D coin game in the browser"
+            style={{ display: "block", width: "100%", marginTop: 4 }}
+            value={settings.game}
+            onChange={(e) => setSettings({ ...settings, game: e.target.value })}
+          />
+          <span className="hint" style={{ display: "block", margin: "4px 0 0" }}>
+            Viewers see this before they tip and your AI makes ideas fit it. Change it when you start something new.
+          </span>
+        </label>
+        <label className="field">
           Keyword{" "}
           <input
             type="text"
@@ -248,25 +262,37 @@ const START_MESSAGE_KEY = "chatswarm.startMessage";
 
 export function ConnectAI({ links, connections }: { links: StreamerLinks; connections: ConnectionStatus[] | null }) {
   const ai = connections?.find((connection) => connection.id === "ai");
-  const [tool, setTool] = useState<AiTool>(defaultAiTool());
+  const [tool, setTool] = useState<AiTool>(AI_TOOLS[0]);
+  const [windows, setWindows] = useState(() => /windows/i.test(navigator.userAgent));
   const [start, setStartState] = useState(() => localStorage.getItem(START_MESSAGE_KEY) || DEFAULT_START_MESSAGE);
   const setStart = (text: string) => {
     setStartState(text);
     if (text === DEFAULT_START_MESSAGE) localStorage.removeItem(START_MESSAGE_KEY);
     else localStorage.setItem(START_MESSAGE_KEY, text);
   };
-  const steps = AI_TOOLS[tool](links.mcp, start);
+  const { about, steps } = aiSetup(tool, { mcp: links.mcp, start, windows });
   const editor = <StartMessage value={start} defaultValue={DEFAULT_START_MESSAGE} onChange={setStart} />;
   return (
-    <Card step={4} title="Connect your AI" hint="Chat gets its own AI session, so yours stays free. Pick the app you use:">
+    <Card step={4} title="Connect your AI" hint="Chat gets its own AI session next to yours. Pick the app you use:">
       <div className="tabs">
-        {(Object.keys(AI_TOOLS) as AiTool[]).map((name) => (
+        {AI_TOOLS.map((name) => (
           <button key={name} className={name === tool ? "primary" : ""} onClick={() => setTool(name)}>
             {name}
           </button>
         ))}
       </div>
-      {/* Terminal tabs have no step that sends the message, so its editor goes above the command. */}
+      <p className="hint">
+        {about}
+        {tool === "Claude Code CLI" && (
+          <>
+            {" "}
+            <button className="link" onClick={() => setWindows(!windows)}>
+              {windows ? "I'm on Mac or Linux" : "I'm on Windows"}
+            </button>
+          </>
+        )}
+      </p>
+      {/* The Claude Code CLI command sends the message itself, so its editor goes above the command. */}
       {!steps.some((step) => step.startMessage) && (
         <>
           <p className="hint">Your start message:</p>
@@ -280,13 +306,29 @@ export function ConnectAI({ links, connections }: { links: StreamerLinks; connec
             {text}
           </p>
           {link && (
-            <a className="button primary" style={{ display: "inline-block", marginBottom: 8 }} href={link.href} target="_blank" rel="noreferrer">
+            <a
+              className="button primary"
+              style={{ display: "inline-block", marginBottom: 8 }}
+              href={link.href}
+              {...(link.href.startsWith("https:") && { target: "_blank", rel: "noreferrer" })}
+            >
               {link.label}
             </a>
           )}
-          {startMessage ? editor : <CopyField value={copy} multiline={multiline ?? false} />}
+          {startMessage ? editor : copy && <CopyField value={copy} multiline={multiline ?? false} />}
         </div>
       ))}
+      <p className="hint">
+        <b>While you stream:</b> keep two sessions open in your game's folder. One is yours and one is only for chat.
+      </p>
+      <ul className="hint">
+        <li>Stop or restart your own session whenever you want. Chat's session keeps building.</li>
+        <li>
+          Need a break from chat? Click <b>Pause</b> in the queue or type <code>!pause</code> in your chat. New ideas wait until
+          you resume.
+        </li>
+        <li>Commit your own work often so it doesn't mix with chat's.</li>
+      </ul>
       {ai && (
         <div className="row" role="status">
           <span className="grow">

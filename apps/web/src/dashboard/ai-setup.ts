@@ -8,7 +8,8 @@
 
 export interface SetupStep {
   text: string;
-  copy: string;
+  /** What to paste, if this step has anything to paste. */
+  copy?: string;
   /** A button that does this step in one click. The copy field stays as the manual way. */
   link?: { label: string; href: string };
   multiline?: boolean;
@@ -115,51 +116,79 @@ function claudeConnectorLink(mcp: string): string {
   return `https://claude.ai/customize/connectors?${params}`;
 }
 
-const claudeCodeText = (terminal: string) =>
-  `For Claude Code in a terminal. Open a second ${terminal} in your game's folder, paste this and press Enter. Do it again every stream. This one is locked down most: no web, no other folders.`;
+/** Opens Codex in the ChatGPT desktop app, which still answers to codex:// links. The message is filled in but not sent. */
+const codexNewChatLink = (start: string) => `codex://threads/new?prompt=${encodeURIComponent(start)}`;
 
-export const AI_TOOLS: Record<
-  "Claude" | "Codex app" | "Codex CLI" | "Terminal · Windows" | "Terminal · Mac/Linux",
-  (mcp: string, start: string) => SetupStep[]
-> = {
-  // No terminal: the link carries the key, and a connector added once in Claude also works in Claude Code desktop.
-  Claude: (mcp, start) => [
-    {
-      text: "Once: click the button and confirm in Claude. It works in the Claude app and in Claude Code. Or add it by hand under Settings › Connectors › Add custom connector with this link:",
-      link: { label: "Add ChatSwarm to Claude", href: claudeConnectorLink(mcp) },
-      copy: mcp,
-    },
-    {
-      text: "Every stream: start a new Claude Code session in your game's folder and send this:",
-      copy: start,
-      startMessage: true,
-    },
-  ],
-  "Codex app": (mcp, start) => [
-    {
-      text: "Once: in Codex go to Settings › MCP servers › Add server. Name it chatswarm, pick Streamable HTTP, paste this link, save and restart Codex.",
-      copy: mcp,
-    },
-    {
-      text: "Every stream: start a new task in your game's folder and send this:",
-      copy: start,
-      startMessage: true,
-    },
-  ],
-  // The key is letters, digits, "-" and "_" only, so double quotes are safe in every shell.
-  "Codex CLI": (mcp, start) => [
-    { text: "Once: paste this in a terminal.", copy: `codex mcp add chatswarm --url "${mcp}"` },
-    {
-      text: "Every stream: open a second terminal in your game's folder, run codex and send this:",
-      copy: start,
-      startMessage: true,
-    },
-  ],
-  "Terminal · Windows": (mcp, start) => [{ text: claudeCodeText("PowerShell window"), copy: windowsCommand(mcp, start) }],
-  "Terminal · Mac/Linux": (mcp, start) => [{ text: claudeCodeText("terminal"), copy: unixCommand(mcp, start) }],
-};
-export type AiTool = keyof typeof AI_TOOLS;
+/** The apps a streamer can connect, as they know them. Apps come first: most streamers never open a terminal. */
+export const AI_TOOLS = ["Claude Code app", "Codex app", "Claude Code CLI", "Codex CLI"] as const;
+export type AiTool = (typeof AI_TOOLS)[number];
 
-export function defaultAiTool(): AiTool {
-  return "Claude";
+export interface AiSetup {
+  /** One line that helps a streamer see whether this is the app they use. */
+  about: string;
+  steps: SetupStep[];
+}
+
+/** How to connect `tool`. `windows` picks the commands for the streamer's computer; only the Claude Code CLI needs it. */
+export function aiSetup(tool: AiTool, { mcp, start, windows }: { mcp: string; start: string; windows: boolean }): AiSetup {
+  switch (tool) {
+    case "Claude Code app":
+      return {
+        about: "The Claude app on your computer, where you open Code.",
+        steps: [
+          {
+            text: "Once: click the button and confirm in your browser. Button not working? In Claude go to Connectors, click Add custom connector and paste this link:",
+            link: { label: "Add ChatSwarm to Claude", href: claudeConnectorLink(mcp) },
+            copy: mcp,
+          },
+          { text: "Once: in the Claude app open Manage plugins and click Add next to ChatSwarm." },
+          {
+            text: "Every stream: open Code in the Claude app, start a new session in your game's folder and send this:",
+            copy: start,
+            startMessage: true,
+          },
+        ],
+      };
+    case "Codex app":
+      return {
+        about: "The ChatGPT app on your computer, where you open Codex.",
+        steps: [
+          {
+            text: "Once: open the settings, go to MCP servers and click Add server. Name it chatswarm, pick Streamable HTTP and paste this link. Then save and click Restart.",
+            link: { label: "Open Codex settings", href: "codex://settings" },
+            copy: mcp,
+          },
+          {
+            text: "Every stream: open a new chat, pick your game's folder and send this:",
+            link: { label: "Open a new chat", href: codexNewChatLink(start) },
+            copy: start,
+            startMessage: true,
+          },
+        ],
+      };
+    case "Claude Code CLI":
+      return {
+        about:
+          "For when you type claude in a terminal. This is the safest option: chat's AI can't use the web or your other folders.",
+        steps: [
+          {
+            text: `Every stream: open a new ${windows ? "PowerShell" : "terminal"} window in your game's folder, paste this and press Enter.`,
+            copy: windows ? windowsCommand(mcp, start) : unixCommand(mcp, start),
+          },
+        ],
+      };
+    case "Codex CLI":
+      return {
+        about: "For when you type codex in a terminal.",
+        steps: [
+          // The key is letters, digits, "-" and "_" only, so double quotes are safe in every shell.
+          { text: "Once: paste this in a terminal and press Enter.", copy: `codex mcp add chatswarm --url "${mcp}"` },
+          {
+            text: "Every stream: open a new terminal in your game's folder, type codex, press Enter and send this:",
+            copy: start,
+            startMessage: true,
+          },
+        ],
+      };
+  }
 }

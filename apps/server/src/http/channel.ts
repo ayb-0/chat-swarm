@@ -28,8 +28,9 @@ export function registerChannel(
     const channel = await find(platform, login);
     if (!channel) return undefined;
     const { queue } = await swarms.get(channel.streamerId);
+    const game = (await accounts.get(channel.streamerId))?.settings.game ?? "";
     const ideas = queue.list().flatMap((prompt) => publicIdea(prompt) ?? []);
-    return { displayName: channel.displayName, paused: queue.isPaused(), ideas: ideas.slice(0, SHOWN) };
+    return { displayName: channel.displayName, game, paused: queue.isPaused(), ideas: ideas.slice(0, SHOWN) };
   };
 
   /** Shares one answer, also while it is still loading, between everyone who asks within FRESH_MS. */

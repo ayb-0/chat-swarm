@@ -42,7 +42,10 @@ const STEPS = [
 ];
 
 const FEATURES = [
-  ["Bring your own AI", "Claude Code, Codex or the Claude app. Keep vibecoding the way you already do; ChatSwarm feeds it chat."],
+  [
+    "Bring your own AI",
+    "Claude Code or Codex, in the app or the CLI. Keep vibecoding the way you already do; ChatSwarm feeds it chat.",
+  ],
   [
     "Every idea is a tip",
     "Ideas come with tips, bits and Kicks through Twitch, Kick, StreamElements and Streamlabs. We take no cut.",
