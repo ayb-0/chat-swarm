@@ -8,7 +8,6 @@ import type { Sessions } from "./session.js";
 
 /** Files served as they are, each at its own name. */
 const PUBLIC_FILES = [
-  "theme.js",
   "robots.txt",
   "logo.svg",
   "favicon.svg",
@@ -67,8 +66,7 @@ export function registerPages(app: FastifyInstance, { sessions, publicUrl, conta
 
   void app.register(fastifyStatic, { root: `${WEB_BUILD}assets`, prefix: "/assets/", decorateReply: false });
 
-  app.get("/", async (request, reply) => {
-    if (await sessions.accountId(request)) return reply.redirect("/dashboard");
+  app.get("/", async (_request, reply) => {
     const page = withLinkPreview(await readFile(`${WEB_BUILD}index.html`, "utf8"), {
       title: "ChatSwarm: let your viewers prompt your AI",
       description: "Viewers tip with !swarm and an idea. Mods approve it. Your AI builds it live on stream. Free for streamers.",

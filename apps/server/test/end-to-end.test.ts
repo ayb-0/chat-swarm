@@ -111,6 +111,13 @@ describe("ChatSwarm end to end", () => {
     expect(data).toMatchObject({ logins: { twitch: false, youtube: false, kick: false }, devMode: true });
   });
 
+  it("tells the homepage who is logged in, and shows it to them too", async () => {
+    expect((await call("GET", "/api/session")).data).toEqual({ loggedIn: true });
+    expect((await call("GET", "/api/session", undefined, false)).data).toEqual({ loggedIn: false });
+    const home = await fetch(`${baseUrl}/`, { redirect: "manual", headers: { cookie } });
+    expect(home.headers.get("location")).toBeNull();
+  });
+
   it("shows directions when the AI link is opened in a browser", async () => {
     const response = await fetch(`${baseUrl}/mcp?key=anything`, { headers: { accept: "text/html" } });
     expect(await response.text()).toContain("This link is for your AI");

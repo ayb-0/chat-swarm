@@ -3,7 +3,6 @@ import { createRoot } from "react-dom/client";
 import type { Platform, ServerFeatures } from "@chatswarm/core";
 import { api } from "../api";
 import { DemoVideo } from "../demo-video";
-import { ThemeToggle } from "../theme";
 import "../styles.css";
 
 const REPO = "https://github.com/ayb-0/chat-swarm";
@@ -83,13 +82,21 @@ const CHAT: { user: string; text: string; bot?: boolean }[] = [
 
 function Landing() {
   const [features, setFeatures] = useState<ServerFeatures | null>(null);
+  /** Undefined until known, so the login buttons never flash for someone who is logged in. */
+  const [loggedIn, setLoggedIn] = useState<boolean>();
   const failed = new URLSearchParams(location.search).has("error");
 
   useEffect(() => {
     void api<ServerFeatures>("GET", "/api/features").then(setFeatures);
+    // If this fails, people can still log in.
+    void api<{ loggedIn: boolean }>("GET", "/api/session").then(
+      (session) => setLoggedIn(session.loggedIn),
+      () => setLoggedIn(false),
+    );
   }, []);
 
-  const logins = LOGINS.filter(({ platform }) => features?.logins[platform]);
+  const showLogins = features && loggedIn === false;
+  const logins = LOGINS.filter(({ platform }) => showLogins && features.logins[platform]);
 
   return (
     <main className="page home">
@@ -98,9 +105,9 @@ function Landing() {
           <img src="/logo.svg" alt="" width="36" height="36" />
           ChatSwarm
         </strong>
+        {loggedIn && <a href="/dashboard">Dashboard</a>}
         <a href="/mod">Moderators</a>
         <a href={REPO}>GitHub</a>
-        <ThemeToggle />
       </nav>
 
       <section className="home-hero">
@@ -112,6 +119,11 @@ function Landing() {
           </p>
           {failed && <p className="error">Login failed. Try again.</p>}
           <div className="home-logins">
+            {loggedIn && (
+              <a className="button primary brand accent" href="/dashboard">
+                Go to your dashboard
+              </a>
+            )}
             {logins.map(({ platform, label, color }) => (
               <a
                 key={platform}
@@ -122,12 +134,12 @@ function Landing() {
                 {label}
               </a>
             ))}
-            {features?.devMode && (
+            {showLogins && features.devMode && (
               <a className="button" href="/auth/dev">
                 Log in as a test streamer
               </a>
             )}
-            {features && logins.length === 0 && !features.devMode && (
+            {showLogins && logins.length === 0 && !features.devMode && (
               <p className="muted">No logins are set up on this server yet.</p>
             )}
           </div>

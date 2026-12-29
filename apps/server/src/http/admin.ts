@@ -51,9 +51,9 @@ export function registerAdmin(
       .join("\n");
 
     return reply.type("text/html").send(`<!doctype html><meta charset="utf-8"><title>ChatSwarm admin</title>
-<meta name="robots" content="noindex"><script src="/theme.js"></script>
+<meta name="robots" content="noindex">
 <style>body{font:14px/1.5 system-ui,sans-serif;margin:32px}table{border-collapse:collapse}td,th{padding:6px 12px;border-bottom:1px solid #8884;text-align:left;vertical-align:top}
-[data-theme="dark"]{color-scheme:dark}[data-theme="dark"] body{background:#0f0f11;color:#ececee}</style>
+:root{color-scheme:dark}body{background:#0f0f11;color:#ececee}</style>
 <h1>ChatSwarm admin</h1>
 <p>${streamers.length} streamers · ${totals?.moderators ?? 0} moderator-only accounts · ${totals?.prompts_day ?? 0} prompts in the last 24 hours</p>
 <table><tr><th>Streamer</th><th>Platforms</th><th>Prompts (7 days)</th><th>Joined</th><th>Now</th></tr>

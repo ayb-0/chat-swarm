@@ -44,8 +44,8 @@ const TEST_WINDOW_MS = 10 * 60_000;
 const TOO_MANY_TESTS = "That's a lot of test ideas. Try again in a few minutes.";
 
 /**
- * The API behind the dashboard. Everything except /api/features needs a
- * logged-in session; `loggedIn` checks it before any handler runs.
+ * The API behind the dashboard. Everything except /api/features and
+ * /api/session needs a logged-in session; `loggedIn` checks it before any handler runs.
  */
 export function registerDashboard(app: FastifyInstance, deps: AppDependencies & { sessions: Sessions }): void {
   const { accounts, moderators, swarms, oauth, bots, db, publicUrl, devMode, aiSafety, sessions } = deps;
@@ -59,6 +59,9 @@ export function registerDashboard(app: FastifyInstance, deps: AppDependencies & 
     aiSafety,
     devMode,
   }));
+
+  /** Public: lets the homepage offer the dashboard instead of a login. */
+  app.get("/api/session", async (request) => ({ loggedIn: Boolean(await sessions.accountId(request)) }));
 
   /** Everything else needs a logged-in account. */
   loggedIn(app, sessions, (scope) => {

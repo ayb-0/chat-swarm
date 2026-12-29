@@ -1,29 +1,7 @@
 * {
   box-sizing: border-box;
 }
-/* Light by default; theme.js sets data-theme="dark" from the saved choice or the system setting. */
 :root {
-  color-scheme: light;
-  --bg: #fafafa;
-  --surface: #fff;
-  --text: #111;
-  --text-soft: #444;
-  --hint: #666;
-  --muted: #999;
-  --border: #e3e3e3;
-  --border-strong: #bbb;
-  --row-border: #f0f0f0;
-  --field: #fff;
-  --field-soft: #f8f8f8;
-  --code: #eee;
-  --inverse-bg: #111;
-  --inverse-text: #fff;
-  --good: #1a7f37;
-  --warn: #a15c00;
-  --bad: #b00020;
-  --link: #1a5fd0;
-}
-:root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #0f0f11;
   --surface: #18181b;
@@ -43,6 +21,7 @@
   --warn: #f5a524;
   --bad: #f87171;
   --link: #7aa7ff;
+  --accent: #7c3aed;
 }
 
 body {
@@ -141,11 +120,6 @@ textarea {
   font-size: 16px;
   margin: 0 0 4px;
 }
-.card .step {
-  color: var(--muted);
-  font-weight: 400;
-  margin-right: 6px;
-}
 /* A button that reads as a link inside a sentence. */
 button.link {
   background: none;
@@ -211,49 +185,11 @@ button.link {
   color: var(--muted);
 }
 
-.copy {
-  display: flex;
-  gap: 8px;
-  margin: 6px 0 12px;
-}
-.copy input,
-.copy textarea {
-  flex: 1;
-  /* Lets long links shrink on phones instead of pushing the Copy button off screen. */
-  min-width: 0;
-  font:
-    13px/1.4 ui-monospace,
-    monospace;
-  background: var(--field-soft);
-}
-.copy textarea {
-  height: 64px;
-  resize: none;
-}
-
 .tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 12px;
-}
-
-.start-message {
-  margin: 6px 0 12px;
-}
-.start-message textarea {
-  width: 100%;
-  min-height: 170px;
-  resize: vertical;
-  font-size: 15px;
-  line-height: 1.5;
-}
-.start-message-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 6px;
 }
 
 .field {
@@ -280,6 +216,197 @@ button.link {
   color: var(--inverse-text);
   padding: 8px 16px;
   border-radius: 8px;
+}
+
+/*
+ * Dashboard and queue: quiet surfaces, round shapes and few lines, so the one
+ * thing to do next stands out. The homepage keeps its own look.
+ */
+.app {
+  max-width: 680px;
+  font-size: 16px;
+}
+.app .page-header {
+  margin-bottom: 28px;
+}
+.app .brand a {
+  display: flex;
+}
+.app .brand {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+.app button:not(.link),
+.app .button {
+  border-color: transparent;
+  border-radius: 99px;
+  padding: 8px 18px;
+  font-size: 15px;
+  font-weight: 500;
+  background: var(--code);
+  transition: opacity 120ms ease;
+}
+.app button:not(.link):hover:enabled,
+.app .button:hover {
+  opacity: 0.8;
+}
+.app button.primary:not(.link),
+.app .button.primary {
+  background: var(--accent);
+  color: #fff;
+}
+.app button.good:not(.link) {
+  background: var(--good);
+  color: var(--surface);
+}
+.app :is(button, .button, summary, input, textarea, select):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.app input:not([type="checkbox"]),
+.app textarea,
+.app select {
+  font: inherit;
+  font-size: 15px;
+  padding: 8px 12px;
+  border-color: var(--border);
+  border-radius: 10px;
+}
+.app .hint,
+.app .muted,
+.app .ok,
+.app .warn,
+.app .error,
+.app .state {
+  font-size: 14px;
+}
+.app .card {
+  border: 0;
+  border-radius: 18px;
+}
+.app h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 18px 0 2px;
+}
+
+.app.wide {
+  max-width: 1080px;
+}
+.columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.overview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 28px;
+}
+.overview h1 {
+  flex: 1;
+  min-width: 280px;
+  font-size: 32px;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+.overview-actions,
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.app .overview-actions > :is(button, .button) {
+  padding: 12px 24px;
+  font-size: 16px;
+}
+.problem {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--bad);
+}
+.row-hint {
+  display: block;
+  color: var(--hint);
+  font-size: 14px;
+}
+.app .row {
+  padding: 10px 0;
+}
+.app .row .state {
+  font-size: 14px;
+}
+.inline {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0;
+}
+.inline input {
+  flex: 1;
+  min-width: 0;
+}
+/* One choice out of a few, so it reads as a switch and not as four buttons to press. */
+.app .tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--field);
+}
+.app .tabs button {
+  padding: 8px 4px;
+  font-size: 14px;
+  border-radius: 10px;
+  background: none;
+  color: var(--hint);
+}
+.app .tabs button[aria-pressed="true"] {
+  background: var(--code);
+  color: var(--text);
+}
+.app textarea {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  resize: vertical;
+}
+.app ul.hint {
+  margin: 14px 0 0;
+  padding-left: 18px;
+}
+
+.steps {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+}
+.steps li {
+  padding: 16px 0;
+  border-top: 1px solid var(--row-border);
+}
+.steps p {
+  margin: 2px 0 10px;
+}
+.when {
+  font-size: 13px;
+  font-weight: 600;
+  color: #a78bfa;
+}
+@media (max-width: 860px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .overview h1 {
+    font-size: 26px;
+  }
 }
 
 /* Homepage */
@@ -327,7 +454,10 @@ button.link {
   text-align: center;
   padding: 11px;
 }
-/* Platform colors are the same in both themes, so their text is always white. */
+.home-logins .button.accent {
+  background: var(--accent);
+  border-color: var(--accent);
+}
 .home-logins .button.brand {
   color: #fff;
   font-weight: 600;
@@ -551,7 +681,7 @@ button.link {
   align-items: center;
   margin-bottom: 56px;
 }
-/* Looks like stream chat in both themes. */
+/* Looks like stream chat. */
 .chat-preview {
   background: #0e0e10;
   color: #efeff1;

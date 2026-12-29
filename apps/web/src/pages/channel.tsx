@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { PublicChannel, PublicIdea } from "@chatswarm/core";
 import { api } from "../api";
-import { ThemeToggle } from "../theme";
 import "../styles.css";
 
 const REFRESH_MS = 10_000;
@@ -48,7 +47,6 @@ function ChannelPage() {
     <main className="page">
       <header className="page-header">
         <h1>{channel.displayName}'s swarm</h1>
-        <ThemeToggle />
       </header>
       <section className="card">
         <h2>How it works</h2>

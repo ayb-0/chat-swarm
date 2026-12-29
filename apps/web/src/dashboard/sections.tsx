@@ -1,18 +1,17 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type {
-  ConnectionState,
   ConnectionStatus,
+  DonationTool,
   Moderator,
-  ModeratorSource,
   Platform,
   PromptStats,
   StreamerLinks,
   StreamerSettings,
 } from "@chatswarm/core";
 import { api } from "../api";
-import { AI_TOOLS, DEFAULT_START_MESSAGE, aiSetup, type AiTool } from "./ai-setup";
 import { useAction } from "../toast";
-import { Card, ConnectionRow, CopyField, StartMessage } from "./parts";
+import { AI_TOOLS, DEFAULT_START_MESSAGE, aiSetup, type AiTool } from "./ai-setup";
+import { Card, ConnectionRow, CopyButton, Row } from "./parts";
 import type { Dashboard } from "./use-dashboard";
 
 interface SectionProps {
@@ -23,67 +22,48 @@ interface SectionProps {
 const PLATFORM_NAMES: Record<Platform, string> = { twitch: "Twitch", youtube: "YouTube", kick: "Kick" };
 const CURRENCIES = ["USD", "EUR", "GBP", "BITS", "KICKS"];
 
-export function Channels({ data, reload }: SectionProps) {
-  const run = useAction();
-  const { streamer, features } = data;
-  const platforms = (Object.keys(PLATFORM_NAMES) as Platform[]).filter((p) => features.logins[p]);
-  // Bots on the platforms this streamer connected.
-  const botsInChat = streamer.platforms.flatMap(({ platform }) => {
-    const bot = features.bots[platform];
-    return bot ? [{ platform, bot }] : [];
-  });
-
-  const disconnect = (platform: Platform) =>
-    confirm(`Disconnect ${PLATFORM_NAMES[platform]}?`) &&
-    run(async () => (await api("DELETE", `/api/platforms/${platform}`), reload()));
-
+/**
+ * The top of the dashboard: can I go live, and the two things needed during a
+ * stream. Problems are spelled out here, so a streamer sees what broke before chat does.
+ */
+export function Overview({ data, connections }: { data: Dashboard; connections: ConnectionStatus[] | null }) {
+  const problems = connections?.filter((c) => c.state === "error") ?? [];
+  const aiReady = connections?.some((c) => c.id === "ai" && c.state === "ok");
+  const headline = () => {
+    if (data.streamer.platforms.length === 0) return "Connect your channel to start";
+    if (problems.length > 0) return problems.length === 1 ? "One thing needs fixing" : `${problems.length} things need fixing`;
+    // Unknown for a moment while the page loads; no headline is better than a wrong one.
+    if (!connections) return "\u00a0";
+    return aiReady ? "Ready to stream" : "Start chat's AI and you're ready";
+  };
   return (
-    <Card step={1} title="Your channels" hint="Bits, Super Chats and Kicks come in from here.">
-      {platforms.length === 0 && <p className="muted">No platform logins are set up on this server yet.</p>}
-      {platforms.map((platform) => {
-        const account = streamer.platforms.find((p) => p.platform === platform);
-        return (
-          <ConnectionRow
-            key={platform}
-            name={PLATFORM_NAMES[platform]}
-            status={account && `Connected as ${account.displayName}`}
-            action={
-              account ? (
-                <button onClick={() => disconnect(platform)}>Disconnect</button>
-              ) : (
-                <a className="button" href={`/auth/${platform}`}>
-                  Connect
-                </a>
-              )
-            }
-          />
-        );
-      })}
-      {botsInChat.length > 0 && streamer.settings.chatBot && (
-        <p className="hint" style={{ marginTop: 12 }}>
-          The ChatSwarm bot talks in your chat as{" "}
-          {botsInChat.map(({ platform, bot }, index) => (
-            <span key={platform}>
-              {index > 0 && ", "}
-              <b>{bot}</b> on {PLATFORM_NAMES[platform]}
-            </span>
-          ))}
-          . Make it a moderator in your chat (<code>/mod {botsInChat[0]!.bot}</code> on Twitch and Kick) so it isn't slowed down.
+    <section className="overview">
+      <h1>{headline()}</h1>
+      <div className="overview-actions">
+        <a className="button primary" href={data.links.dock} target="_blank" rel="noreferrer">
+          Open queue
+        </a>
+        <CopyButton text={`${location.origin}/mod`} label="Copy link for mods" copied="Copied. Send it to your mods." />
+      </div>
+      {problems.map((c) => (
+        <p key={c.id} className="problem">
+          <b>{c.label}:</b> {c.detail}
         </p>
-      )}
-    </Card>
+      ))}
+    </section>
   );
 }
 
-export function DonationTools({ data, reload }: SectionProps) {
+/** Where ideas come from: the streamer's channels and their tip service. */
+export function Connections({ data, reload, connections }: SectionProps & { connections: ConnectionStatus[] | null }) {
   const run = useAction();
   const { streamer, features } = data;
   const [seToken, setSeToken] = useState("");
   const [pasting, setPasting] = useState(false);
-  const connected = (tool: string) => streamer.donationTools.some((t) => t === tool);
+  const live = (id: string) => connections?.find((c) => c.id === id);
 
-  const disconnect = (tool: string) =>
-    confirm("Disconnect?") && run(async () => (await api("DELETE", `/api/tools/${tool}`), reload()));
+  const disconnect = (name: string, path: string) =>
+    confirm(`Disconnect ${name}?`) && run(async () => (await api("DELETE", path), reload()));
   const saveSeToken = () =>
     run(async () => {
       await api("PUT", "/api/tools/streamelements", { token: seToken });
@@ -92,67 +72,210 @@ export function DonationTools({ data, reload }: SectionProps) {
       await reload();
     }, "StreamElements connected");
 
+  const platforms = (Object.keys(PLATFORM_NAMES) as Platform[]).filter((p) => features.logins[p]);
+  const tools: { id: DonationTool; name: string; login: boolean }[] = [
+    ...(features.streamlabs ? [{ id: "streamlabs" as const, name: "Streamlabs", login: true }] : []),
+    { id: "streamelements", name: "StreamElements", login: features.streamelementsOAuth },
+  ];
+  // Bots on the platforms this streamer connected. Twitch and Kick may use the same name.
+  const bots = [...new Set(streamer.platforms.flatMap(({ platform }) => features.bots[platform]?.toLowerCase() ?? []))];
+
   return (
-    <Card
-      step={2}
-      title="Donation tools"
-      hint={
-        <>
-          Tips with <code>{streamer.settings.rules.keyword}</code> become ideas too. Their normal alerts keep working.
-        </>
-      }
-    >
-      {features.streamlabs && (
-        <ConnectionRow
-          name="Streamlabs"
-          status={connected("streamlabs") ? "Connected" : undefined}
-          action={
-            connected("streamlabs") ? (
-              <button onClick={() => disconnect("streamlabs")}>Disconnect</button>
-            ) : (
-              <a className="button" href="/auth/streamlabs">
-                Connect
-              </a>
-            )
-          }
-        />
-      )}
-      <ConnectionRow
-        name="StreamElements"
-        status={connected("streamelements") ? "Connected" : undefined}
-        action={
-          connected("streamelements") ? (
-            <button onClick={() => disconnect("streamelements")}>Disconnect</button>
-          ) : features.streamelementsOAuth ? (
-            <a className="button" href="/auth/streamelements">
-              Connect
-            </a>
-          ) : (
-            <button onClick={() => setPasting(!pasting)}>Connect</button>
-          )
-        }
-      />
+    <Card title="Connections">
+      {platforms.map((platform) => {
+        const name = PLATFORM_NAMES[platform];
+        const account = streamer.platforms.find((p) => p.platform === platform);
+        return (
+          <ConnectionRow
+            key={platform}
+            name={name}
+            account={account?.displayName}
+            live={live(platform)}
+            action={
+              account ? (
+                <button onClick={() => disconnect(name, `/api/platforms/${platform}`)}>Disconnect</button>
+              ) : (
+                <a className="button primary" href={`/auth/${platform}`}>
+                  Connect
+                </a>
+              )
+            }
+          />
+        );
+      })}
+      {tools.map(({ id, name, login }) => {
+        const connected = streamer.donationTools.includes(id);
+        return (
+          <ConnectionRow
+            key={id}
+            name={name}
+            account={connected ? "Tips become ideas too" : undefined}
+            live={live(id)}
+            action={
+              connected ? (
+                <button onClick={() => disconnect(name, `/api/tools/${id}`)}>Disconnect</button>
+              ) : login ? (
+                <a className="button" href={`/auth/${id}`}>
+                  Connect
+                </a>
+              ) : (
+                <button onClick={() => setPasting(!pasting)}>Connect</button>
+              )
+            }
+          />
+        );
+      })}
       {pasting && (
-        <div style={{ marginTop: 8 }}>
-          <ol className="hint" style={{ paddingLeft: 18 }}>
-            <li>
-              Open your{" "}
-              <a href="https://streamelements.com/dashboard/account/channels" target="_blank" rel="noreferrer">
-                StreamElements channels page
-              </a>
-              .
-            </li>
-            <li>Click "Show secrets" and copy the Overlay token.</li>
-            <li>Paste it here.</li>
-          </ol>
-          <div className="copy">
+        <>
+          <p className="hint">
+            Open your{" "}
+            <a href="https://streamelements.com/dashboard/account/channels" target="_blank" rel="noreferrer">
+              StreamElements channels page
+            </a>
+            , click "Show secrets", copy the Overlay token and paste it here.
+          </p>
+          <div className="inline">
             <input type="password" value={seToken} onChange={(e) => setSeToken(e.target.value)} placeholder="Overlay token" />
             <button className="primary" onClick={saveSeToken} disabled={seToken.trim().length < 20}>
               Save
             </button>
           </div>
-        </div>
+        </>
       )}
+      {bots.length > 0 && streamer.settings.chatBot && (
+        <p className="hint">
+          Type{" "}
+          {bots.map((bot) => (
+            <code key={bot}>/mod {bot}</code>
+          ))}{" "}
+          in your chat once, so our bot isn't slowed down.
+        </p>
+      )}
+    </Card>
+  );
+}
+
+/** Kept in the browser: they are the streamer's own choices, and nothing on the server needs them. */
+const START_MESSAGE_KEY = "chatswarm.startMessage";
+const AI_TOOL_KEY = "chatswarm.aiTool";
+
+export function ConnectAI({ links, connections }: { links: StreamerLinks; connections: ConnectionStatus[] | null }) {
+  const ai = connections?.find((connection) => connection.id === "ai");
+  const [tool, setToolState] = useState<AiTool>(
+    () => AI_TOOLS.find((name) => name === localStorage.getItem(AI_TOOL_KEY)) ?? AI_TOOLS[0],
+  );
+  const [windows, setWindows] = useState(() => /windows/i.test(navigator.userAgent));
+  const [start, setStartState] = useState(() => localStorage.getItem(START_MESSAGE_KEY) || DEFAULT_START_MESSAGE);
+  const setTool = (name: AiTool) => {
+    setToolState(name);
+    localStorage.setItem(AI_TOOL_KEY, name);
+  };
+  const setStart = (text: string) => {
+    setStartState(text);
+    if (text === DEFAULT_START_MESSAGE) localStorage.removeItem(START_MESSAGE_KEY);
+    else localStorage.setItem(START_MESSAGE_KEY, text);
+  };
+  const { about, steps } = aiSetup(tool, { mcp: links.mcp, start, windows });
+
+  return (
+    <Card
+      title="Chat's AI"
+      hint={
+        ai && (
+          <span className={`state ${ai.state === "ok" ? "ok" : "connecting"}`}>
+            {ai.state === "ok" ? "Connected" : "Waiting for it to start"}
+          </span>
+        )
+      }
+    >
+      <div className="tabs" role="group" aria-label="The app you use">
+        {AI_TOOLS.map((name) => (
+          <button key={name} aria-pressed={name === tool} onClick={() => setTool(name)}>
+            {name}
+          </button>
+        ))}
+      </div>
+      <p className="hint">
+        {about}
+        {tool === "Claude Code CLI" && (
+          <>
+            {" "}
+            <button className="link" onClick={() => setWindows(!windows)}>
+              {windows ? "I'm on Mac or Linux" : "I'm on Windows"}
+            </button>
+          </>
+        )}
+      </p>
+      <ol className="steps">
+        {steps.map(({ when, text, copy, copyLabel, byHand, link, startMessage }, index) => (
+          <li key={index}>
+            <span className="when">{when}</span>
+            <p>{text}</p>
+            {(link || copy) && (
+              <div className="buttons">
+                {link && (
+                  <a
+                    className={startMessage ? "button" : "button primary"}
+                    href={link.href}
+                    {...(link.href.startsWith("https:") && { target: "_blank", rel: "noreferrer" })}
+                  >
+                    {link.label}
+                  </a>
+                )}
+                {copy && (
+                  <CopyButton
+                    text={copy}
+                    label={startMessage ? "Copy start message" : (copyLabel ?? "Copy")}
+                    className={startMessage || !link ? "primary" : ""}
+                  />
+                )}
+              </div>
+            )}
+            {byHand && <p className="hint">{byHand}</p>}
+          </li>
+        ))}
+      </ol>
+      <label className="field">
+        Start message
+        <textarea rows={4} value={start} onChange={(e) => setStart(e.target.value)} />
+      </label>
+      {start !== DEFAULT_START_MESSAGE && <button onClick={() => setStart(DEFAULT_START_MESSAGE)}>Reset to default</button>}
+      <ul className="hint">
+        <li>Keep your own AI session next to this one. Stopping yours doesn't stop chat's.</li>
+        <li>Commit your own work often so it doesn't mix with chat's.</li>
+        <li>Ideas come from strangers, so use a project without passwords or private files.</li>
+      </ul>
+    </Card>
+  );
+}
+
+/** Every link a streamer hands out or adds to OBS. */
+export function Links({ data, onReset }: { data: Dashboard; onReset: (links: StreamerLinks) => void }) {
+  const run = useAction();
+  const { links, streamer } = data;
+  const reset = () =>
+    confirm("Reset your links? Your AI and OBS need the new ones after.") &&
+    run(async () => onReset((await api<{ links: StreamerLinks }>("POST", "/api/keys/reset")).links), "New links created");
+
+  return (
+    <Card title="Links">
+      <Row name="OBS alert" hint="Browser Source, 1920×1080">
+        <CopyButton text={links.overlay} />
+      </Row>
+      <Row name="OBS up next panel" hint="Second Browser Source, optional">
+        <CopyButton text={`${links.overlay}&view=queue`} />
+      </Row>
+      <Row name="Queue inside OBS" hint="Docks › Custom Browser Docks. Only for you.">
+        <CopyButton text={links.dock} />
+      </Row>
+      {streamer.platforms.map(({ platform, login }) => (
+        <Row key={platform} name={`${PLATFORM_NAMES[platform]} page for viewers`} hint="For your panels">
+          <CopyButton text={`${location.origin}/${platform}/${login.toLowerCase()}`} />
+        </Row>
+      ))}
+      <Row name="Leaked a link?" hint="Makes new OBS, queue and AI links">
+        <button onClick={reset}>Reset</button>
+      </Row>
     </Card>
   );
 }
@@ -161,7 +284,6 @@ export function Rules({ data, reload }: SectionProps) {
   const run = useAction();
   const [settings, setSettings] = useState<StreamerSettings>(data.streamer.settings);
   const rules = settings.rules;
-  const aiSafety = data.features.aiSafety;
 
   const save = (event: FormEvent) => {
     event.preventDefault();
@@ -169,7 +291,7 @@ export function Rules({ data, reload }: SectionProps) {
   };
 
   return (
-    <Card step={3} title="Rules" hint="The defaults are fine to start with.">
+    <Card title="Price and rules">
       <form onSubmit={save}>
         <label className="field">
           Keyword{" "}
@@ -180,7 +302,7 @@ export function Rules({ data, reload }: SectionProps) {
             onChange={(e) => setSettings({ ...settings, rules: { ...rules, keyword: e.target.value.trim() } })}
           />
         </label>
-        <p className="hint">Price per idea. Smaller tips stay normal tips.</p>
+        <p className="field">Lowest tip for an idea</p>
         <div className="grid">
           {CURRENCIES.map((currency) => (
             <label key={currency}>
@@ -200,7 +322,7 @@ export function Rules({ data, reload }: SectionProps) {
           ))}
         </div>
         <label className="field">
-          Ideas waiting for the AI at most{" "}
+          Most ideas waiting for the AI{" "}
           <input
             type="number"
             min={1}
@@ -209,9 +331,6 @@ export function Rules({ data, reload }: SectionProps) {
             value={settings.queueLimit}
             onChange={(e) => setSettings({ ...settings, queueLimit: Math.max(1, Number(e.target.value) || 1) })}
           />
-          <span className="hint" style={{ display: "block", margin: "4px 0 0" }}>
-            Mods can't approve more until the AI starts one.
-          </span>
         </label>
         <label className="field">
           <input
@@ -219,22 +338,19 @@ export function Rules({ data, reload }: SectionProps) {
             checked={settings.chatBot}
             onChange={(e) => setSettings({ ...settings, chatBot: e.target.checked })}
           />{" "}
-          Let the ChatSwarm bot post updates in your chat
+          Post updates in chat
         </label>
-        <label className="field">
-          <input
-            type="checkbox"
-            disabled={!aiSafety}
-            checked={settings.autoApprove && aiSafety}
-            onChange={(e) => setSettings({ ...settings, autoApprove: e.target.checked })}
-          />{" "}
-          Approve ideas by itself when the AI safety check finds nothing (not recommended)
-          {!aiSafety && (
-            <span className="hint" style={{ display: "block", margin: "4px 0 0" }}>
-              Not available yet: every idea needs a mod.
-            </span>
-          )}
-        </label>
+        {/* Only when the server has the AI check: without it, every idea needs a mod anyway. */}
+        {data.features.aiSafety && (
+          <label className="field">
+            <input
+              type="checkbox"
+              checked={settings.autoApprove}
+              onChange={(e) => setSettings({ ...settings, autoApprove: e.target.checked })}
+            />{" "}
+            Approve safe ideas without a mod (not recommended)
+          </label>
+        )}
         <button className="primary" type="submit">
           Save
         </button>
@@ -242,196 +358,6 @@ export function Rules({ data, reload }: SectionProps) {
     </Card>
   );
 }
-
-/** Kept in the browser: it is the streamer's own wording, and nothing on the server needs it. */
-const START_MESSAGE_KEY = "chatswarm.startMessage";
-
-export function ConnectAI({ links, connections }: { links: StreamerLinks; connections: ConnectionStatus[] | null }) {
-  const ai = connections?.find((connection) => connection.id === "ai");
-  const [tool, setTool] = useState<AiTool>(AI_TOOLS[0]);
-  const [windows, setWindows] = useState(() => /windows/i.test(navigator.userAgent));
-  const [start, setStartState] = useState(() => localStorage.getItem(START_MESSAGE_KEY) || DEFAULT_START_MESSAGE);
-  const setStart = (text: string) => {
-    setStartState(text);
-    if (text === DEFAULT_START_MESSAGE) localStorage.removeItem(START_MESSAGE_KEY);
-    else localStorage.setItem(START_MESSAGE_KEY, text);
-  };
-  const { about, steps } = aiSetup(tool, { mcp: links.mcp, start, windows });
-  const editor = <StartMessage value={start} defaultValue={DEFAULT_START_MESSAGE} onChange={setStart} />;
-  return (
-    <Card step={4} title="Connect your AI" hint="Chat gets its own AI session next to yours. Pick the app you use:">
-      <div className="tabs">
-        {AI_TOOLS.map((name) => (
-          <button key={name} className={name === tool ? "primary" : ""} onClick={() => setTool(name)}>
-            {name}
-          </button>
-        ))}
-      </div>
-      <p className="hint">
-        {about}
-        {tool === "Claude Code CLI" && (
-          <>
-            {" "}
-            <button className="link" onClick={() => setWindows(!windows)}>
-              {windows ? "I'm on Mac or Linux" : "I'm on Windows"}
-            </button>
-          </>
-        )}
-      </p>
-      {/* The Claude Code CLI command sends the message itself, so its editor goes above the command. */}
-      {!steps.some((step) => step.startMessage) && (
-        <>
-          <p className="hint">Your start message:</p>
-          {editor}
-        </>
-      )}
-      {steps.map(({ text, copy, link, multiline, startMessage }, index) => (
-        <div key={index}>
-          <p className="hint">
-            {steps.length > 1 && `${index + 1}. `}
-            {text}
-          </p>
-          {link && (
-            <a
-              className="button primary"
-              style={{ display: "inline-block", marginBottom: 8 }}
-              href={link.href}
-              {...(link.href.startsWith("https:") && { target: "_blank", rel: "noreferrer" })}
-            >
-              {link.label}
-            </a>
-          )}
-          {startMessage ? editor : copy && <CopyField value={copy} multiline={multiline ?? false} />}
-        </div>
-      ))}
-      <p className="hint">
-        <b>While you stream:</b> keep two sessions open in your game's folder. One is yours and one is only for chat.
-      </p>
-      <ul className="hint">
-        <li>Stop or restart your own session whenever you want. Chat's session keeps building.</li>
-        <li>
-          Need a break from chat? Click <b>Pause</b> in the queue or type <code>!pause</code> in your chat. New ideas wait until
-          you resume.
-        </li>
-        <li>Commit your own work often so it doesn't mix with chat's.</li>
-      </ul>
-      {ai && (
-        <div className="row" role="status">
-          <span className="grow">
-            {ai.state === "ok" ? "Your AI is connected." : "Waiting for your AI. This changes by itself once it starts."}
-            {ai.state === "ok" && ai.detail && <span className="muted"> {ai.detail}</span>}
-          </span>
-          <span className={`state ${ai.state === "ok" ? "ok" : "connecting"}`}>
-            {ai.state === "ok" ? "Connected" : "Waiting"}
-          </span>
-        </div>
-      )}
-      <p className="muted">Keep this private. Ideas come from strangers, so use a project without passwords or private files.</p>
-    </Card>
-  );
-}
-
-const STATE_TEXT: Record<ConnectionState, string> = { ok: "Working", connecting: "Connecting", error: "Problem", off: "Off" };
-
-/** Live health of every connection, so a streamer sees what broke before chat does. */
-export function Status({ connections }: { connections: ConnectionStatus[] | null }) {
-  if (!connections) return null;
-  return (
-    <Card title="Status">
-      {connections.map((c) => (
-        <div key={c.id} className="row">
-          <span className="grow">
-            {c.label}
-            {c.detail && <span className="muted"> · {c.detail}</span>}
-          </span>
-          <span className={`state ${c.state}`}>{STATE_TEXT[c.state]}</span>
-        </div>
-      ))}
-    </Card>
-  );
-}
-
-/** Viewers whose ideas are ignored. Their donations still count as normal donations. */
-export function BlockedViewers() {
-  const run = useAction();
-  const [viewers, setViewers] = useState<string[] | null>(null);
-  const load = () =>
-    api<{ viewers: string[] }>("GET", "/api/blocked").then(
-      (r) => setViewers(r.viewers),
-      () => {},
-    );
-
-  useEffect(() => {
-    void load();
-  }, []);
-
-  if (!viewers) return null;
-  return (
-    <Card
-      title="Blocked viewers"
-      hint="Their ideas are ignored. Their tips still reach you. Mods block with the Block button in the queue or !swarmblock 12 in chat."
-    >
-      {viewers.length === 0 && <p className="muted">Nobody is blocked.</p>}
-      {viewers.map((viewer) => (
-        <div key={viewer} className="row">
-          <span className="grow">{viewer}</span>
-          <button onClick={() => run(async () => (await api("DELETE", `/api/blocked/${encodeURIComponent(viewer)}`), load()))}>
-            Unblock
-          </button>
-        </div>
-      ))}
-    </Card>
-  );
-}
-
-/** The page viewers see when they ask the bot what !swarm is: one per platform, each linked in its own chat. */
-export function PublicPage({ data }: { data: Dashboard }) {
-  const { platforms } = data.streamer;
-  if (platforms.length === 0) return null;
-  return (
-    <Card title="Your public page" hint="Shows viewers what's building and what's next. Put it in your panels.">
-      {platforms.map(({ platform, login }) => {
-        const url = `${location.origin}/${platform}/${login.toLowerCase()}`;
-        return (
-          <div key={platform}>
-            <p className="hint">{PLATFORM_NAMES[platform]}</p>
-            <div className="copy">
-              <input type="text" readOnly value={url} />
-              <a className="button" href={url} target="_blank" rel="noreferrer">
-                Open
-              </a>
-            </div>
-          </div>
-        );
-      })}
-    </Card>
-  );
-}
-
-export function Obs({ links, onReset }: { links: StreamerLinks; onReset: (links: StreamerLinks) => void }) {
-  const run = useAction();
-  const reset = () =>
-    confirm("Reset all links? Your AI, OBS overlay, OBS dock and mods need the new links after.") &&
-    run(async () => onReset((await api<{ links: StreamerLinks }>("POST", "/api/keys/reset")).links), "New links created");
-
-  return (
-    <Card step={5} title="Add to OBS">
-      <p className="hint">Alert: add a Browser Source in OBS with this link, size 1920×1080.</p>
-      <CopyField value={links.overlay} />
-      <p className="hint">Optional: a small "Now building / Up next" panel. Add it as a second Browser Source.</p>
-      <CopyField value={`${links.overlay}&view=queue`} />
-      <p className="hint">Your queue: in OBS go to Docks › Custom Browser Docks and add this link. Keep it to yourself.</p>
-      <CopyField value={links.dock} />
-      <button onClick={reset}>Reset all links</button> <span className="muted">Only if a link leaked.</span>
-    </Card>
-  );
-}
-
-const SOURCE_LABEL: Record<ModeratorSource, string> = {
-  platform: "from Twitch",
-  chat: "seen in chat",
-  manual: "added by you",
-};
 
 /** Who can moderate the queue. Mostly learned from the platforms; the streamer can add or remove people by hand. */
 export function Moderators({ data }: { data: Dashboard }) {
@@ -455,26 +381,13 @@ export function Moderators({ data }: { data: Dashboard }) {
   };
 
   return (
-    <Card
-      title="Moderators"
-      hint={
-        <>
-          Your mods log in at <a href="/mod">{location.host}/mod</a>. Twitch mods are added by themselves. Kick mods show up after
-          they chat once. You can also add someone here.
-        </>
-      }
-    >
-      {mods.length === 0 && <p className="muted">No moderators yet.</p>}
+    <Card title="Mods" hint="Twitch mods are added by themselves. Kick mods after they chat once.">
       {mods.map((mod) => (
-        <div className="row" key={`${mod.platform}:${mod.login}`}>
-          <span className="grow">
-            {mod.login} <span className="muted">· {PLATFORM_NAMES[mod.platform]}</span>
-          </span>
-          <span className="muted">{SOURCE_LABEL[mod.source]}</span>
+        <Row key={`${mod.platform}:${mod.login}`} name={mod.login} hint={PLATFORM_NAMES[mod.platform]}>
           <button onClick={() => void change("DELETE", mod)}>Remove</button>
-        </div>
+        </Row>
       ))}
-      <form onSubmit={add} className="copy" style={{ marginTop: 12 }}>
+      <form onSubmit={add} className="inline">
         <select value={platform} onChange={(e) => setPlatform(e.target.value as Platform)} aria-label="Platform">
           {choices.map((p) => (
             <option key={p} value={p}>
@@ -485,6 +398,34 @@ export function Moderators({ data }: { data: Dashboard }) {
         <input type="text" placeholder="Username" value={login} onChange={(e) => setLogin(e.target.value)} />
         <button type="submit">Add</button>
       </form>
+    </Card>
+  );
+}
+
+/** Viewers whose ideas are ignored; their tips still arrive. Blocking happens in the queue, so this only shows once there is someone to unblock. */
+export function BlockedViewers() {
+  const run = useAction();
+  const [viewers, setViewers] = useState<string[]>([]);
+  const load = () =>
+    api<{ viewers: string[] }>("GET", "/api/blocked").then(
+      (r) => setViewers(r.viewers),
+      () => {},
+    );
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  if (viewers.length === 0) return null;
+  return (
+    <Card title="Blocked viewers">
+      {viewers.map((viewer) => (
+        <Row key={viewer} name={viewer}>
+          <button onClick={() => run(async () => (await api("DELETE", `/api/blocked/${encodeURIComponent(viewer)}`), load()))}>
+            Unblock
+          </button>
+        </Row>
+      ))}
     </Card>
   );
 }
@@ -503,28 +444,22 @@ export function ModeratorOnly({ reload }: { reload: () => Promise<void> }) {
   );
 }
 
-export function TryIt({ links }: { links: StreamerLinks }) {
+export function TryIt() {
   const run = useAction();
   const [text, setText] = useState("add a big flashing ChatSwarm sign");
   const send = () => run(() => api("POST", "/api/test-prompt", { text }), "Test idea sent. Approve it in your queue.");
 
   return (
-    <Card step={6} title="Try it" hint="Sends a free test idea. Approve it in your queue, then watch your AI and your alert.">
-      <div className="copy">
-        <input type="text" value={text} onChange={(e) => setText(e.target.value)} />
+    <Card title="Try it for free">
+      <div className="inline">
+        <input type="text" value={text} onChange={(e) => setText(e.target.value)} aria-label="Test idea" />
         <button className="primary" onClick={send} disabled={!text.trim()}>
-          Send test idea
+          Send
         </button>
       </div>
-      <a className="button" href={links.dock} target="_blank" rel="noreferrer">
-        Open your queue
-      </a>
-      <p className="hint" style={{ marginTop: 16 }}>
-        Practice with your mods before going live: 10 fake ideas arrive over 30 seconds. Some are meant to be skipped.
-      </p>
-      <button onClick={() => run(() => api("POST", "/api/rehearsal"), "Rehearsal started. Watch your queue.")}>
-        Rehearse a busy chat
-      </button>
+      <Row name="Practice with your mods" hint="10 fake ideas in 30 seconds">
+        <button onClick={() => run(() => api("POST", "/api/rehearsal"), "Practice started. Watch your queue.")}>Start</button>
+      </Row>
     </Card>
   );
 }
@@ -536,10 +471,11 @@ export function Stats() {
     api<PromptStats>("GET", "/api/stats").then(setStats, () => {});
   }, []);
 
-  if (!stats) return null;
+  // All zeros say nothing to someone who just started.
+  if (!stats?.prompts) return null;
 
   return (
-    <Card title="Stats" hint="Last 30 days, without test ideas.">
+    <Card title="Last 30 days">
       <div className="grid" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
         <Stat label="Ideas" value={stats.prompts} />
         <Stat label="Built" value={stats.built} />

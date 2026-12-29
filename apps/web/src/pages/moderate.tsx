@@ -3,7 +3,6 @@ import { createRoot } from "react-dom/client";
 import type { ModChannel, Platform, Prompt, PromptStatus, ServerFeatures } from "@chatswarm/core";
 import { api } from "../api";
 import { useLiveQueue } from "../queue/use-live-queue";
-import { ThemeToggle } from "../theme";
 import { ToastProvider, useAction } from "../toast";
 import "../styles.css";
 
@@ -41,14 +40,13 @@ function Queue({ access, title }: { access: string; title: string }) {
     post("/api/queue/panic");
 
   return (
-    <main className="page" style={{ padding: 12 }}>
+    <main className="page app" style={{ padding: 12 }}>
       <header className="page-header" style={{ flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
         <h1 style={{ fontSize: 16 }}>{title}</h1>
         <button onClick={() => post(paused ? "/api/queue/resume" : "/api/queue/pause")}>{paused ? "Resume" : "Pause"}</button>
         <button className="danger" onClick={panic}>
           Panic
         </button>
-        <ThemeToggle />
       </header>
       <p className={paused ? "warn" : "muted"} style={{ margin: "0 0 12px" }}>
         {!connected ? "Disconnected, retrying…" : paused ? "Paused: nothing goes to the AI" : "Live"}
@@ -164,7 +162,6 @@ function ModLogin({ features }: { features: ServerFeatures }) {
           </a>
         ))}
       </div>
-      <ThemeToggle />
     </main>
   );
 }
@@ -182,7 +179,7 @@ function NoChannels() {
         message in the streamer's chat while you have your mod badge, or ask the streamer to add you in their dashboard. Then
         reload this page.
       </p>
-      <button onClick={logout}>Log in with another account</button> <ThemeToggle />
+      <button onClick={logout}>Log in with another account</button>
     </main>
   );
 }

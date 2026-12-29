@@ -7,12 +7,16 @@
  */
 
 export interface SetupStep {
+  when: "Once" | "Every stream";
   text: string;
   /** What to paste, if this step has anything to paste. */
   copy?: string;
-  /** A button that does this step in one click. The copy field stays as the manual way. */
+  /** What the copy button says. */
+  copyLabel?: string;
+  /** How to do this step by hand if the main button fails. */
+  byHand?: string;
+  /** A button that does this step in one click. */
   link?: { label: string; href: string };
-  multiline?: boolean;
   /** This step's copy is the start message, which the streamer may rewrite. */
   startMessage?: boolean;
 }
@@ -137,13 +141,17 @@ export function aiSetup(tool: AiTool, { mcp, start, windows }: { mcp: string; st
         about: "The Claude app on your computer, where you open Code.",
         steps: [
           {
-            text: "Once: click the button and confirm in your browser. Button not working? In Claude go to Connectors, click Add custom connector and paste this link:",
+            when: "Once",
+            text: "Click the button and confirm in your browser.",
+            byHand: "Button not working? In Claude go to Connectors, click Add custom connector and paste the link.",
+            copyLabel: "Copy link",
             link: { label: "Add ChatSwarm to Claude", href: claudeConnectorLink(mcp) },
             copy: mcp,
           },
-          { text: "Once: in the Claude app open Manage plugins and click Add next to ChatSwarm." },
+          { when: "Once", text: "In the Claude app open Manage plugins and click Add next to ChatSwarm." },
           {
-            text: "Every stream: open Code in the Claude app, start a new session in your game's folder and send this:",
+            when: "Every stream",
+            text: "In the Claude app open Code, start a new session in your game's folder and send the start message.",
             copy: start,
             startMessage: true,
           },
@@ -154,12 +162,15 @@ export function aiSetup(tool: AiTool, { mcp, start, windows }: { mcp: string; st
         about: "The ChatGPT app on your computer, where you open Codex.",
         steps: [
           {
-            text: "Once: open the settings, go to MCP servers and click Add server. Name it chatswarm, pick Streamable HTTP and paste this link. Then save and click Restart.",
+            when: "Once",
+            text: "Open the settings, go to MCP servers and click Add server. Name it chatswarm, pick Streamable HTTP and paste the link. Then save and click Restart.",
             link: { label: "Open Codex settings", href: "codex://settings" },
             copy: mcp,
+            copyLabel: "Copy link",
           },
           {
-            text: "Every stream: open a new chat, pick your game's folder and send this:",
+            when: "Every stream",
+            text: "Open a new chat, pick your game's folder and send the start message.",
             link: { label: "Open a new chat", href: codexNewChatLink(start) },
             copy: start,
             startMessage: true,
@@ -172,8 +183,10 @@ export function aiSetup(tool: AiTool, { mcp, start, windows }: { mcp: string; st
           "For when you type claude in a terminal. This is the safest option: chat's AI can't use the web or your other folders.",
         steps: [
           {
-            text: `Every stream: open a new ${windows ? "PowerShell" : "terminal"} window in your game's folder, paste this and press Enter.`,
+            when: "Every stream",
+            text: `Open a new ${windows ? "PowerShell" : "terminal"} window in your game's folder, paste the command and press Enter.`,
             copy: windows ? windowsCommand(mcp, start) : unixCommand(mcp, start),
+            copyLabel: "Copy command",
           },
         ],
       };
@@ -182,9 +195,15 @@ export function aiSetup(tool: AiTool, { mcp, start, windows }: { mcp: string; st
         about: "For when you type codex in a terminal.",
         steps: [
           // The key is letters, digits, "-" and "_" only, so double quotes are safe in every shell.
-          { text: "Once: paste this in a terminal and press Enter.", copy: `codex mcp add chatswarm --url "${mcp}"` },
           {
-            text: "Every stream: open a new terminal in your game's folder, type codex, press Enter and send this:",
+            when: "Once",
+            text: "Paste the command in a terminal and press Enter.",
+            copy: `codex mcp add chatswarm --url "${mcp}"`,
+            copyLabel: "Copy command",
+          },
+          {
+            when: "Every stream",
+            text: "Open a new terminal in your game's folder, type codex, press Enter and send the start message.",
             copy: start,
             startMessage: true,
           },

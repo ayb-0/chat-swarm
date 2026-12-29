@@ -17,7 +17,7 @@ function serverRoot(): string {
 }
 
 const root = serverRoot();
-/** Static pages served as they are: overlay, privacy, terms, theme. */
+/** Static pages served as they are: overlay, privacy, terms and icons. */
 export const PUBLIC_DIR = join(root, "public") + "/";
 /** The built web app. */
 export const WEB_BUILD = join(root, "..", "web", "dist") + "/";
