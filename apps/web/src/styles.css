@@ -293,14 +293,6 @@ button.link {
   margin: 18px 0 2px;
 }
 
-.app.wide {
-  max-width: 1080px;
-}
-.columns {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
 .overview {
   display: flex;
   flex-wrap: wrap;
@@ -310,8 +302,8 @@ button.link {
 }
 .overview h1 {
   flex: 1;
-  min-width: 280px;
-  font-size: 32px;
+  min-width: 260px;
+  font-size: 30px;
   line-height: 1.15;
   letter-spacing: -0.02em;
   margin: 0;
@@ -354,7 +346,7 @@ button.link {
 /* One choice out of a few, so it reads as a switch and not as four buttons to press. */
 .app .tabs {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: 4px;
   padding: 4px;
   border-radius: 14px;
@@ -399,11 +391,7 @@ button.link {
   font-weight: 600;
   color: #a78bfa;
 }
-@media (max-width: 860px) {
-  .columns {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-  }
+@media (max-width: 600px) {
   .overview h1 {
     font-size: 26px;
   }

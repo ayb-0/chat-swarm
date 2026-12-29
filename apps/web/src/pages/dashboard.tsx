@@ -28,7 +28,7 @@ function DashboardPage() {
   };
 
   return (
-    <main className="page app wide">
+    <main className="page app">
       <header className="page-header">
         <span className="brand">
           <a href="/" aria-label="ChatSwarm homepage" title="Homepage">
@@ -45,20 +45,14 @@ function DashboardPage() {
       ) : (
         <>
           <Overview data={data} connections={connections} />
-          <div className="columns">
-            <div>
-              <Connections data={data} reload={reload} connections={connections} />
-              <ConnectAI links={data.links} connections={connections} />
-              <Stats />
-            </div>
-            <div>
-              <Links data={data} onReset={setLinks} />
-              <Rules data={data} reload={reload} />
-              <TryIt />
-              <Moderators data={data} />
-              <BlockedViewers />
-            </div>
-          </div>
+          <Connections data={data} reload={reload} connections={connections} />
+          <ConnectAI links={data.links} connections={connections} />
+          <Links data={data} onReset={setLinks} />
+          <Rules data={data} reload={reload} />
+          <TryIt />
+          <Moderators data={data} />
+          <BlockedViewers />
+          <Stats />
         </>
       )}
       <p className="muted">
