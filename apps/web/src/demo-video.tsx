@@ -2,95 +2,92 @@ import { useEffect, useRef, useState } from "react";
 
 /** Below this width the wide clip's chat is too small to read, so phones get a vertical cut. */
 const PHONE = "(max-width: 600px)";
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
 /**
- * The demo clip: a poster with one big play button, then the clip with its
- * controls below the picture. The browser's own controls would cover the
- * captions. Nothing is downloaded before someone presses play.
+ * The demo clip, as part of the page rather than a player: it plays muted and
+ * loops while it is on screen, and downloads nothing before that. Visitors can
+ * turn on the sound, which starts the story over, and click to pause. People
+ * who asked for less motion get a still picture until they press play.
  */
 export function DemoVideo({ label }: { label: string }) {
   const video = useRef<HTMLVideoElement>(null);
   const [tall] = useState(() => matchMedia(PHONE).matches);
-  const [started, setStarted] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const [muted, setMuted] = useState(false);
-  const [progress, setProgress] = useState(0);
+  const [muted, setMuted] = useState(true);
+  /** Set by the visitor's own pause, so scrolling back does not start it again. */
+  const stopped = useRef(matchMedia(REDUCED_MOTION).matches);
   const file = tall ? "/demo-tall" : "/demo";
 
-  const toggle = () => {
-    const { current } = video;
-    if (!current) return;
-    setStarted(true);
-    // A refused play (some browsers' data saver) just leaves the button up.
-    if (current.paused) void current.play().catch(() => {});
-    else current.pause();
-  };
+  // A browser may refuse to play (battery or data saver). The play button is still there then.
+  const play = () => void video.current?.play().catch(() => {});
 
-  const seek = (share: number) => {
-    const { current } = video;
-    if (!current?.duration) return;
-    current.currentTime = share * current.duration;
-    setProgress(share);
-  };
-
-  const fullscreen = () => {
-    // iPhones only offer full screen through their own method on the video.
-    const element = video.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
-    if (element?.requestFullscreen) void element.requestFullscreen().catch(() => {});
-    else element?.webkitEnterFullscreen?.();
-  };
-
-  // timeupdate fires only about four times a second; this keeps the bar smooth.
   useEffect(() => {
-    if (!playing) return;
-    let frame = requestAnimationFrame(function update() {
-      const { current } = video;
-      if (current?.duration) setProgress(current.currentTime / current.duration);
-      frame = requestAnimationFrame(update);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [playing]);
+    const element = video.current!;
+    // React sets `muted` too late for browsers that only autoplay silent videos.
+    element.muted = true;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry!.isIntersecting) element.pause();
+        else if (!stopped.current) play();
+      },
+      { threshold: 0.25 },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  const toggle = () => {
+    stopped.current = playing;
+    if (playing) video.current?.pause();
+    else play();
+  };
+
+  const toggleSound = () => {
+    const element = video.current!;
+    element.muted = !muted;
+    setMuted(!muted);
+    if (muted) {
+      element.currentTime = 0;
+      stopped.current = false;
+      play();
+    }
+  };
 
   return (
     <div className={tall ? "demo tall" : "demo"}>
-      <div className="demo-picture">
-        <video
-          ref={video}
-          src={`${file}.mp4`}
-          poster={`${file}.jpg`}
-          preload="none"
-          playsInline
-          muted={muted}
-          aria-label={label}
-          onClick={toggle}
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-          onEnded={() => setProgress(1)}
-        />
-        {!playing && (
-          <button className="demo-play" onClick={toggle} aria-label={started ? "Play" : "Play the demo"}>
-            <svg viewBox="0 0 24 24" width="38" height="38" aria-hidden="true">
-              <path d="M8 5v14l11-7z" fill="currentColor" />
-            </svg>
-          </button>
-        )}
+      <video
+        ref={video}
+        src={`${file}.mp4`}
+        poster={`${file}.jpg`}
+        preload="none"
+        loop
+        playsInline
+        aria-label={label}
+        onClick={toggle}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+      />
+      <div className="demo-buttons">
+        <button className={playing ? "quiet" : ""} onClick={toggle} aria-label={playing ? "Pause the demo" : "Play the demo"}>
+          <Icon path={playing ? "M7 5h4v14H7zM13 5h4v14h-4z" : "M8 5v14l11-7z"} />
+        </button>
+        <button onClick={toggleSound} aria-label={muted ? "Turn sound on" : "Turn sound off"}>
+          <Icon path={muted ? MUTED : SOUND} />
+        </button>
       </div>
-      {started && (
-        <div className="demo-controls">
-          <button onClick={toggle}>{playing ? "Pause" : "Play"}</button>
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.001}
-            value={progress}
-            aria-label="Position in the clip"
-            onChange={(event) => seek(Number(event.target.value))}
-          />
-          <button onClick={() => setMuted(!muted)}>{muted ? "Unmute" : "Mute"}</button>
-          <button onClick={fullscreen}>Full screen</button>
-        </div>
-      )}
     </div>
+  );
+}
+
+const SPEAKER = "M4 9v6h4l5 5V4L8 9z";
+const SOUND = `${SPEAKER}M16 8.5a5 5 0 0 1 0 7l1.2 1.2a6.7 6.7 0 0 0 0-9.4z`;
+const MUTED = `${SPEAKER}M15.5 9.7l1.2-1.2 2.3 2.3 2.3-2.3 1.2 1.2-2.3 2.3 2.3 2.3-1.2 1.2-2.3-2.3-2.3 2.3-1.2-1.2 2.3-2.3z`;
+
+function Icon({ path }: { path: string }) {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+      <path d={path} />
+    </svg>
   );
 }

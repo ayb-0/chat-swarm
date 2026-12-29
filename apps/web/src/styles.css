@@ -291,16 +291,16 @@ textarea {
   font-size: 18px;
 }
 .home-hero {
-  display: grid;
-  grid-template-columns: 1.1fr 1fr;
-  gap: 40px;
-  align-items: center;
-  margin-bottom: 64px;
+  max-width: 660px;
+  margin: 0 auto 44px;
+  text-align: center;
 }
 .home-hero h1 {
-  font-size: 42px;
-  line-height: 1.1;
-  margin: 0 0 16px;
+  font-size: 58px;
+  line-height: 1.05;
+  letter-spacing: -1px;
+  margin: 0 0 18px;
+  text-wrap: balance;
 }
 .home-lead {
   font-size: 17px;
@@ -313,6 +313,14 @@ textarea {
   gap: 10px;
   max-width: 300px;
   margin-bottom: 12px;
+}
+.home-hero .home-logins {
+  flex-flow: row wrap;
+  justify-content: center;
+  max-width: none;
+}
+.home-hero .home-logins .button {
+  flex: 0 1 220px;
 }
 .home-logins .button {
   text-align: center;
@@ -365,86 +373,34 @@ textarea {
 }
 @media (max-width: 760px) {
   /* minmax(0, 1fr): a long code snippet must not make the column wider than the phone. */
-  .home-hero,
   .home-steps,
   .home-features {
     grid-template-columns: minmax(0, 1fr);
   }
   .home-hero h1 {
-    font-size: 32px;
+    font-size: 44px;
   }
 }
 
-/* Same look as the alert in the OBS overlay. */
-.alert-preview {
-  padding: 3px;
-  border-radius: 18px;
-  background: linear-gradient(120deg, #7c3aed, #22d3ee, #f472b6, #7c3aed);
-  background-size: 300% 300%;
-  animation: alert-shimmer 4s linear infinite;
-  box-shadow:
-    0 0 32px rgba(124, 58, 237, 0.45),
-    0 0 80px rgba(34, 211, 238, 0.2);
-}
-.alert-preview-inner {
-  background: rgba(12, 10, 24, 0.95);
-  border-radius: 15px;
-  padding: 20px 24px;
-  color: #fff;
-}
-.alert-preview-title {
-  font-size: 21px;
-  font-weight: 700;
-}
-.alert-preview-title span {
-  color: #22d3ee;
-  margin-left: 6px;
-}
-.alert-preview-idea {
-  margin-top: 6px;
-  font-size: 18px;
-  color: #e9e5ff;
-}
-.alert-preview-label {
-  margin-top: 10px;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  color: #a78bfa;
-}
-@keyframes alert-shimmer {
-  to {
-    background-position: 300% 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .alert-preview {
-    animation: none;
-  }
-}
-
-.alert-preview-inner > * {
-  animation: alert-in 400ms ease;
-}
-@keyframes alert-in {
-  from {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-}
 .home-demo {
-  margin-bottom: 64px;
+  margin-bottom: 72px;
+}
+.home-demo p {
+  margin: 14px 0 0;
+  text-align: center;
 }
 /* The browser reserves the right space before anything loads. */
-.demo-picture {
+.demo {
   position: relative;
   aspect-ratio: 16 / 9;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 16px;
   background: #0b0b0d;
+  box-shadow:
+    0 0 0 1px rgba(167, 139, 250, 0.35),
+    0 24px 90px rgba(124, 58, 237, 0.35);
 }
-.demo.tall .demo-picture {
+.demo.tall {
   aspect-ratio: 9 / 16;
 }
 .demo video {
@@ -453,35 +409,40 @@ textarea {
   height: 100%;
   cursor: pointer;
 }
-.demo-play {
+/* In a corner of the picture that stays empty: the newest chat lines are at the bottom right. */
+.demo-buttons {
   position: absolute;
-  inset: 0;
-  width: 88px;
-  height: 88px;
-  margin: auto;
-  padding: 0;
+  right: calc(25% + 14px);
+  bottom: 14px;
+  display: flex;
+  gap: 8px;
+}
+.demo.tall .demo-buttons {
+  right: 10px;
+  bottom: calc(51.2% + 10px);
+}
+.demo-buttons button {
   display: grid;
   place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
   border: 0;
   border-radius: 50%;
-  background: #7c3aed;
+  background: rgba(0, 0, 0, 0.65);
   color: #fff;
-  box-shadow: 0 0 0 10px rgba(124, 58, 237, 0.35);
-  transition: transform 120ms ease;
 }
-.demo-play:hover {
-  transform: scale(1.07);
+.demo-buttons button:hover {
+  background: #7c3aed;
 }
-.demo-controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 10px;
+/* Pause stays out of the way until someone reaches for the video. */
+.demo-buttons .quiet {
+  opacity: 0;
+  transition: opacity 150ms ease;
 }
-.demo-controls input {
-  flex: 1;
-  min-width: 0;
-  accent-color: #7c3aed;
+.demo:hover .quiet,
+.demo-buttons .quiet:focus-visible {
+  opacity: 1;
 }
 .home-loop {
   display: grid;
@@ -514,11 +475,6 @@ textarea {
     grid-template-columns: minmax(0, 1fr);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .alert-preview-inner > * {
-    animation: none;
-  }
-}
 
 /* Phones: less padding, the page title on its own line, buttons below it. */
 @media (max-width: 600px) {
@@ -545,7 +501,7 @@ textarea {
     flex-basis: 100%;
   }
   .home-hero h1 {
-    font-size: 28px;
+    font-size: 38px;
   }
 }
 
