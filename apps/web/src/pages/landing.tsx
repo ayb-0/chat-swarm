@@ -59,18 +59,22 @@ const EXAMPLES = [
   { viewer: "rotbrain", amount: "€20", idea: "rename every enemy to the last person who tipped" },
 ];
 
-/** A made-up slice of chat, so streamers see the loop in one glance. */
+/** A made-up slice of chat with the bot's real replies (see announce() in chat/bot.ts), so streamers see the loop in one glance. */
 const CHAT: { user: string; text: string; bot?: boolean }[] = [
   { user: "juicer_99", text: "!swarm add a boss that is just a giant juice box" },
   {
     user: "ChatSwarmBot",
-    text: '#7 from @juicer_99: "add a boss that is just a giant juice box" Mods: !approve 7 or !skip 7',
+    text: "New idea #7 from @juicer_99. Mods: read it in the queue, then !approve 7 or !skip 7",
     bot: true,
   },
   { user: "a_mod", text: "!approve 7" },
-  { user: "ChatSwarmBot", text: "#7 approved and queued for the swarm.", bot: true },
+  {
+    user: "ChatSwarmBot",
+    text: '#7 approved: "add a boss that is just a giant juice box". The swarm builds it next.',
+    bot: true,
+  },
   { user: "viewer123", text: "NO WAY 😭" },
-  { user: "ChatSwarmBot", text: "#7 is in the game.", bot: true },
+  { user: "ChatSwarmBot", text: "#7 is in the game. GG @juicer_99!", bot: true },
 ];
 
 function Landing() {
@@ -86,7 +90,10 @@ function Landing() {
   return (
     <main className="page home">
       <nav className="home-nav">
-        <strong>ChatSwarm</strong>
+        <strong>
+          <img src="/logo.svg" alt="" width="36" height="36" />
+          ChatSwarm
+        </strong>
         <a href="/mod">Moderators</a>
         <a href={REPO}>GitHub</a>
         <ThemeToggle />
@@ -149,7 +156,7 @@ function Landing() {
       </section>
 
       <section>
-        <h2>Why streamers use it</h2>
+        <h2>What you get</h2>
         <div className="home-features">
           {FEATURES.map(([title, text]) => (
             <div key={title}>

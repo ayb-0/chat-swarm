@@ -122,6 +122,27 @@ describe("ChatSwarm end to end", () => {
     }
   });
 
+  it("serves the icons and the link preview image", async () => {
+    for (const [file, type] of [
+      ["logo.svg", "image/svg+xml"],
+      ["favicon.svg", "image/svg+xml"],
+      ["favicon.ico", "image/"],
+      ["apple-touch-icon.png", "image/png"],
+      ["og.png", "image/png"],
+    ]) {
+      const response = await fetch(`${baseUrl}/${file}`);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toContain(type);
+    }
+  });
+
+  it("shows people a page and programs JSON when nothing is there", async () => {
+    const page = await fetch(`${baseUrl}/nope`, { headers: { accept: "text/html" } });
+    expect(page.status).toBe(404);
+    expect(await page.text()).toContain("Nothing here");
+    expect(await call("GET", "/api/nope")).toEqual({ status: 404, data: { error: "Not found" } });
+  });
+
   it("only lets the server owner connect a bot account", async () => {
     // Logged in as a streamer, but without the admin key.
     expect((await call("GET", "/auth/kick_bot")).status).toBe(401);

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { sameSecret } from "../secrets.js";
 import type { AppDependencies } from "./app.js";
-import { escapeHtml } from "./pages.js";
+import { escapeHtml } from "./link-preview.js";
 
 interface StreamerRow {
   id: string;

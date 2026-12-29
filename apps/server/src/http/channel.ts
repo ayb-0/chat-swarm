@@ -1,7 +1,9 @@
+import { readFile } from "node:fs/promises";
 import { publicIdea, type Platform, type PublicChannel } from "@chatswarm/core";
 import type { FastifyInstance } from "fastify";
 import { WEB_BUILD } from "../paths.js";
 import type { AppDependencies } from "./app.js";
+import { withLinkPreview } from "./link-preview.js";
 
 const PLATFORMS: Platform[] = ["twitch", "kick", "youtube"];
 const SHOWN = 50;
@@ -11,7 +13,10 @@ const SHOWN = 50;
  * swarm is building, what is next and what got built. Viewers land here from
  * the bot's !swarm reply. Pending and skipped ideas never show.
  */
-export function registerChannel(app: FastifyInstance, { accounts, swarms }: Pick<AppDependencies, "accounts" | "swarms">): void {
+export function registerChannel(
+  app: FastifyInstance,
+  { accounts, swarms, publicUrl }: Pick<AppDependencies, "accounts" | "swarms" | "publicUrl">,
+): void {
   const find = async (platform: string, login: string) =>
     PLATFORMS.includes(platform as Platform) ? accounts.findChannel(platform as Platform, login) : undefined;
 
@@ -27,6 +32,19 @@ export function registerChannel(app: FastifyInstance, { accounts, swarms }: Pick
   });
 
   for (const platform of PLATFORMS) {
-    app.get(`/${platform}/:login`, async (_request, reply) => reply.sendFile("channel.html", WEB_BUILD));
+    app.get(`/${platform}/:login`, async (request, reply) => {
+      const { login } = request.params as { login: string };
+      const channel = await find(platform, login);
+      // The page itself explains that this streamer does not use ChatSwarm.
+      if (!channel) return reply.code(404).sendFile("channel.html", WEB_BUILD);
+
+      const page = withLinkPreview(await readFile(`${WEB_BUILD}channel.html`, "utf8"), {
+        title: `${channel.displayName}'s swarm`,
+        description: `Tip with !swarm and your idea. If the mods approve it, ${channel.displayName}'s AI builds it live on stream.`,
+        url: `${publicUrl}/${platform}/${login.toLowerCase()}`,
+        image: `${publicUrl}/og.png`,
+      });
+      return reply.type("text/html").send(page);
+    });
   }
 }

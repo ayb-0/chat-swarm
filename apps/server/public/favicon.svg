@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- logo.svg cut down for browser tabs: a bigger face, and plain bubbles behind it. -->
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b266ff" />
+      <stop offset="1" stop-color="#6d28d9" />
+    </linearGradient>
+    <clipPath id="inside"><path d="M18 5h28a14 14 0 0 1 14 14v20a14 14 0 0 1-14 14h-8L20 64V53h-2A14 14 0 0 1 4 39V19A14 14 0 0 1 18 5Z" /></clipPath>
+    <!-- Leaves a gap around the front bubble, so it stands out on any background. -->
+    <mask id="gap">
+      <rect width="64" height="64" fill="#fff" />
+      <path transform="translate(4 9.5) scale(.85)" fill="#000" stroke="#000" stroke-width="6" stroke-linejoin="round" d="M18 5h28a14 14 0 0 1 14 14v20a14 14 0 0 1-14 14h-8L20 64V53h-2A14 14 0 0 1 4 39V19A14 14 0 0 1 18 5Z" />
+    </mask>
+  </defs>
+  <g mask="url(#gap)">
+    <g transform="translate(-2 -2) scale(0.5)">
+      <path fill="#ff2d8d" d="M18 5h28a14 14 0 0 1 14 14v20a14 14 0 0 1-14 14H18A14 14 0 0 1 4 39V19A14 14 0 0 1 18 5Z" />
+    </g>
+    <g transform="translate(34 -2) scale(0.5)">
+      <path fill="#00c8ff" d="M18 5h28a14 14 0 0 1 14 14v20a14 14 0 0 1-14 14H18A14 14 0 0 1 4 39V19A14 14 0 0 1 18 5Z" />
+    </g>
+  </g>
+  <g transform="translate(4 9.5) scale(.85)">
+    <path fill="url(#body)" d="M18 5h28a14 14 0 0 1 14 14v20a14 14 0 0 1-14 14h-8L20 64V53h-2A14 14 0 0 1 4 39V19A14 14 0 0 1 18 5Z" />
+    <path fill="#fff" d="M10 20l20 9c0 7-4 11-10 11S9 33 10 20ZM54 20l-20 9c0 7 4 11 10 11s11-7 10-20Z" />
+    <path fill="#170a2e" d="M19.2 32a3.8 3.8 0 1 0 7.6 0 3.8 3.8 0 1 0-7.6 0ZM37.2 32a3.8 3.8 0 1 0 7.6 0 3.8 3.8 0 1 0-7.6 0Z" />
+    <path clip-path="url(#inside)" fill="#170a2e" d="M2 9l30 13L62 9v9L32 31 2 18Z" />
+    <path fill="#170a2e" d="M17 41h30c0 6-5 10-15 10s-15-4-15-10Z" />
+    <path fill="#fff" d="M20 41h7l-3.5 5ZM37 41h7l-3.5 5Z" />
+    <path fill="#ff2d55" d="M25 48.8c3-2.5 11-2.5 14 0-4 2.5-10 2.5-14 0Z" />
+  </g>
+</svg>

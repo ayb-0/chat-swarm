@@ -67,7 +67,7 @@ export async function createApp(deps: AppDependencies): Promise<FastifyInstance>
   await app.register(websocket);
 
   const sessions = new Sessions(deps.db, deps.publicUrl.startsWith("https://"));
-  registerPages(app, sessions, deps.contactEmail);
+  registerPages(app, { ...deps, sessions });
   registerAuth(app, { ...deps, sessions });
   registerDashboard(app, { ...deps, sessions });
   registerLive(app, { ...deps, sessions });
