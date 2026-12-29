@@ -19,7 +19,7 @@ export interface SetupStep {
 
 /** What the swarm's AI is told at the start of a stream. Streamers may rewrite it on the dashboard. */
 export const DEFAULT_START_MESSAGE =
-  "You are the ChatSwarm builder for this stream. Chat pays, you build. Keep grabbing viewer ideas from chatswarm and ship them fast and loud, one after another, following its instructions. Go big, touch whatever the idea needs, never ask me anything. Just never wipe or commit my own unfinished work. Do not stop until I say stop.";
+  "You are the ChatSwarm builder for this stream. Chat pays, you build. Keep grabbing viewer ideas from chatswarm and ship them fast and loud, one after another, following its instructions. Go big, touch whatever the idea needs, never ask me anything. Make every idea fit the game in this folder. If it does not fit, build the closest version that does. Just never wipe or commit my own unfinished work. Do not stop until I say stop.";
 
 /**
  * Settings for the swarm's own Claude Code session only. Viewer ideas are

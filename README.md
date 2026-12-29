@@ -20,7 +20,7 @@ Open http://localhost:3000 and click **Log in as a test streamer**. The dashboar
 
 1. **Channels** – connect Twitch, YouTube or Kick.
 2. **Donation tools** – connect Streamlabs or StreamElements.
-3. **Rules** – what you are building, keyword, minimum amounts, chat bot.
+3. **Rules** – keyword, minimum amounts, chat bot.
 4. **Connect your AI** – add the MCP server and start a separate, restricted session for chat in your game project (Claude Code or Codex, in the app or the CLI).
 5. **OBS** – add the overlay as a Browser Source and the queue as a Custom Browser Dock.
 6. **Try it** – send a free test prompt, approve it in the queue, watch the AI build it.

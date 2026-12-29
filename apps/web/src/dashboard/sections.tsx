@@ -172,20 +172,6 @@ export function Rules({ data, reload }: SectionProps) {
     <Card step={3} title="Rules" hint="The defaults are fine to start with.">
       <form onSubmit={save}>
         <label className="field">
-          What are you building?
-          <input
-            type="text"
-            maxLength={100}
-            placeholder="a 2D coin game in the browser"
-            style={{ display: "block", width: "100%", marginTop: 4 }}
-            value={settings.game}
-            onChange={(e) => setSettings({ ...settings, game: e.target.value })}
-          />
-          <span className="hint" style={{ display: "block", margin: "4px 0 0" }}>
-            Viewers see this before they tip and your AI makes ideas fit it. Change it when you start something new.
-          </span>
-        </label>
-        <label className="field">
           Keyword{" "}
           <input
             type="text"
