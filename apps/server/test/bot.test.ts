@@ -40,10 +40,10 @@ async function setup() {
   const queue = await PromptQueue.open({
     store: memoryPromptStore(),
     safety: async () => ({ level: "ok" }),
-    settings: () => ({ game: "", rules: DEFAULT_RULES, autoApprove: false, queueLimit: 5 }),
+    settings: () => ({ rules: DEFAULT_RULES, autoApprove: false, queueLimit: 5 }),
   });
   const chat = fakeChat();
-  await new ChatBot(queue, [chat.channel], () => ({ keyword: "!swarm", game: "" })).start();
+  await new ChatBot(queue, [chat.channel], () => "!swarm").start();
   return { queue, chat };
 }
 
@@ -52,12 +52,12 @@ describe("ChatBot", () => {
     const queue = await PromptQueue.open({
       store: memoryPromptStore(),
       safety: async () => ({ level: "ok" }),
-      settings: () => ({ game: "", rules: DEFAULT_RULES, autoApprove: false, queueLimit: 5 }),
+      settings: () => ({ rules: DEFAULT_RULES, autoApprove: false, queueLimit: 5 }),
     });
     const twitch = fakeChat("twitch");
     const kick = fakeChat("kick");
     const pages = { twitch: "https://chatswarm.app/twitch/me", kick: "https://chatswarm.app/kick/me" };
-    await new ChatBot(queue, [twitch.channel, kick.channel], () => ({ keyword: "!swarm", game: "" }), pages).start();
+    await new ChatBot(queue, [twitch.channel, kick.channel], () => "!swarm", pages).start();
 
     kick.type({ user: "viewer", isModerator: false, text: "!swarm" });
     await Promise.resolve();
@@ -71,18 +71,6 @@ describe("ChatBot", () => {
     await queue.receive(donation("!swarm make the floor lava"));
     expect(twitch.said.at(-1)).toContain("New idea #1");
     expect(kick.said.at(-1)).toContain("New idea #1");
-  });
-
-  it("tells viewers what the stream is building when they ask", async () => {
-    const { queue } = await setup();
-    const explain = async (game: string) => {
-      const chat = fakeChat();
-      await new ChatBot(queue, [chat.channel], () => ({ keyword: "!swarm", game })).start();
-      chat.type({ user: "viewer", isModerator: false, text: "!swarm" });
-      return chat.said.at(-1);
-    };
-    expect(await explain("a 2D coin game")).toMatch(/^This stream is building: a 2D coin game\. Donate/);
-    expect(await explain("")).toMatch(/^Donate/);
   });
 
   it("announces new ideas without repeating them until a moderator approves", async () => {

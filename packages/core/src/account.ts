@@ -25,8 +25,6 @@ export interface PlatformAccount {
 }
 
 export interface StreamerSettings {
-  /** What the streamer is building, in their own words, so ideas can fit it. Empty if they did not say. */
-  game: string;
   rules: SwarmRules;
   /** Approve prompts that pass the safety check without a moderator. */
   autoApprove: boolean;
@@ -36,13 +34,7 @@ export interface StreamerSettings {
   queueLimit: number;
 }
 
-export const DEFAULT_SETTINGS: StreamerSettings = {
-  game: "",
-  rules: DEFAULT_RULES,
-  autoApprove: false,
-  chatBot: true,
-  queueLimit: 5,
-};
+export const DEFAULT_SETTINGS: StreamerSettings = { rules: DEFAULT_RULES, autoApprove: false, chatBot: true, queueLimit: 5 };
 
 /** The streamer's secret links. */
 export interface StreamerLinks {

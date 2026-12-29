@@ -82,7 +82,7 @@ async function call<T = unknown>(
 }
 
 interface Me {
-  streamer: { displayName: string; settings: { game: string; rules: Record<string, unknown> } };
+  streamer: { displayName: string; settings: { rules: Record<string, unknown> } };
   links: { dock: string; overlay: string; mcp: string };
 }
 
@@ -219,7 +219,6 @@ describe("ChatSwarm end to end", () => {
   it("saves rules and applies them to new prompts", async () => {
     const { data: me } = await call<Me>("GET", "/api/me");
     const settings = {
-      game: " a 2D\n coin game ",
       rules: { ...me.streamer.settings.rules, keyword: "!build" },
       autoApprove: false,
       chatBot: true,
@@ -229,11 +228,7 @@ describe("ChatSwarm end to end", () => {
 
     const { data: prompt } = await call<Prompt>("POST", "/api/test-prompt", { text: "add cars" });
     expect(prompt.text).toBe("add cars");
-    expect((await call<Me>("GET", "/api/me")).data.streamer.settings).toMatchObject({
-      // One line, because the bot says it in chat.
-      game: "a 2D coin game",
-      rules: { keyword: "!build" },
-    });
+    expect((await call<Me>("GET", "/api/me")).data.streamer.settings.rules.keyword).toBe("!build");
   });
 
   it("rejects invalid rules", async () => {
@@ -305,15 +300,9 @@ describe("Moderators", () => {
 
     // The mod renames; someone else then takes the old name.
     await db.query("UPDATE platform_accounts SET login = 'renamed' WHERE platform_user_id = 'id-renamer'");
-    const squatter = await accounts.login(
-      "twitch",
-      { id: "id-squatter", login: "renamer", displayName: "renamer" },
-      tokens,
-      undefined,
-      {
-        asModerator: true,
-      },
-    );
+    const squatter = await accounts.login("twitch", { id: "id-squatter", login: "renamer", displayName: "renamer" }, tokens, undefined, {
+      asModerator: true,
+    });
     const squatterCookie = `chatswarm_session=${encodeURIComponent(app.signCookie(squatter))}`;
 
     expect((await as(mod.cookie, "POST", `/api/queue/pause?channel=${channel}`)).status).toBe(200);
@@ -406,14 +395,13 @@ describe("Status, public page and admin", () => {
     const { data: shown } = await call<Prompt>("POST", "/api/test-prompt", { text: "approved idea" });
     await call("POST", `/api/queue/${shown.id}/approve?key=${keyOf(me.links.dock)}`, { moderator: "mod" }, false);
 
-    const { status, data } = await call<{ game: string; ideas: { number: number; text: string; status: string }[] }>(
+    const { status, data } = await call<{ ideas: { number: number; text: string; status: string }[] }>(
       "GET",
       "/api/channel/twitch/teststreamer",
       undefined,
       false,
     );
     expect(status).toBe(200);
-    expect(data.game).toBe("a 2D coin game");
     expect(data.ideas.map((i) => i.text)).toContain("approved idea");
     expect(data.ideas.map((i) => i.number)).not.toContain(secret.number);
     expect((await call("GET", "/api/channel/twitch/nobody", undefined, false)).status).toBe(404);
@@ -475,40 +463,11 @@ describe("Sessions and limits", () => {
     const login = await fetch(`${baseUrl}/auth/dev`, { redirect: "manual" });
     const other = login.headers.get("set-cookie")!.split(";")[0]!;
     const send = (path: string, body: unknown) =>
-      fetch(`${baseUrl}${path}`, {
-        method: "POST",
-        headers: { "content-type": "application/json", cookie: other },
-        body: JSON.stringify(body),
-      });
+      fetch(`${baseUrl}${path}`, { method: "POST", headers: { "content-type": "application/json", cookie: other }, body: JSON.stringify(body) });
 
     expect((await send("/api/test-prompt", {})).status).toBe(400);
     expect((await send("/api/rehearsal", {})).status).toBe(200);
     for (let i = 0; i < 20; i++) expect((await send("/api/test-prompt", { text: `idea ${i}` })).status).toBe(200);
     expect((await send("/api/test-prompt", { text: "one too many" })).status).toBe(429);
-  });
-
-  it("tells the AI what the streamer is building, and nothing about it when they did not say", async () => {
-    const login = await fetch(`${baseUrl}/auth/dev`, { redirect: "manual" });
-    const other = login.headers.get("set-cookie")!.split(";")[0]!;
-    const send = async <T>(method: string, path: string, body?: unknown) =>
-      (await (
-        await fetch(`${baseUrl}${path}`, {
-          method,
-          headers: { ...(body ? { "content-type": "application/json" } : {}), cookie: other },
-          ...(body ? { body: JSON.stringify(body) } : {}),
-        })
-      ).json()) as T;
-    const me = await send<Me>("GET", "/api/me");
-    const agent = await connectAgent(me.links.mcp);
-    const nextTask = async () => {
-      const prompt = await send<Prompt>("POST", "/api/test-prompt", { text: "add a dragon" });
-      await call("POST", `/api/queue/${prompt.id}/approve?key=${keyOf(me.links.dock)}`, { moderator: "mod" }, false);
-      return textOf(await agent.callTool({ name: "wait_for_next_prompt", arguments: { wait_seconds: 5 } }));
-    };
-
-    expect(await nextTask()).not.toContain("The streamer is building");
-    await send("PUT", "/api/settings", { ...me.streamer.settings, game: "a coin game" });
-    expect(await nextTask()).toContain("The streamer is building: a coin game.");
-    await agent.close();
   });
 });

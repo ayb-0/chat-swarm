@@ -9,7 +9,7 @@ function createQueue(verdict: SafetyVerdict = { level: "ok" }, autoApprove = fal
   return PromptQueue.open({
     store,
     safety: async () => verdict,
-    settings: () => ({ game: "", rules: DEFAULT_RULES, autoApprove, queueLimit }),
+    settings: () => ({ rules: DEFAULT_RULES, autoApprove, queueLimit }),
   });
 }
 

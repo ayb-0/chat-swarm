@@ -124,8 +124,6 @@ export interface PublicIdea {
 
 export interface PublicChannel {
   displayName: string;
-  /** What the streamer is building, or empty. */
-  game: string;
   paused: boolean;
   ideas: PublicIdea[];
 }

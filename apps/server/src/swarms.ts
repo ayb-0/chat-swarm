@@ -296,12 +296,7 @@ class Running implements Swarm {
     }
 
     for (const status of connections.chatStatus) this.statuses.set(status.id, status);
-    this.bot = new ChatBot(
-      this.queue,
-      connections.chats,
-      () => ({ keyword: this.streamer.settings.rules.keyword, game: this.streamer.settings.game }),
-      connections.pageUrls,
-    );
+    this.bot = new ChatBot(this.queue, connections.chats, () => this.streamer.settings.rules.keyword, connections.pageUrls);
     const botState = await this.bot.start().then(
       () => ({ state: "ok" as const }),
       (error: unknown) => {

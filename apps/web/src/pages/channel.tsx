@@ -51,11 +51,6 @@ function ChannelPage() {
         <ThemeToggle />
       </header>
       <section className="card">
-        {channel.game && (
-          <p style={{ margin: "0 0 12px" }}>
-            This stream is building: <b>{channel.game}</b>
-          </p>
-        )}
         <h2>How it works</h2>
         <p className="hint" style={{ margin: 0 }}>
           Tip, cheer or send Kicks with <code>!swarm your idea</code> in the message. If the mods approve it, the streamer's AI

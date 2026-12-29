@@ -21,8 +21,8 @@ export class ChatBot {
   constructor(
     private readonly queue: PromptQueue,
     private readonly channels: ChatChannel[],
-    /** Read on every use, so new settings apply without reconnecting chat. */
-    private readonly settings: () => { keyword: string; game: string },
+    /** Read on every use, so a new keyword applies without reconnecting chat. */
+    private readonly keyword: () => string,
     /**
      * The streamer's public ChatSwarm page per platform, keyed like each channel's name,
      * shared when someone asks what !swarm is.
@@ -34,7 +34,7 @@ export class ChatBot {
     await Promise.all(this.channels.map((channel) => channel.connect((message) => this.handle(message, channel))));
     this.unsubscribe = this.queue.onChange((change) => {
       if (change.type === "paused") return this.say(change.paused ? "Swarm paused." : "Swarm is back.");
-      const announcement = announce(change.prompt, this.settings().keyword, this.queue.position(change.prompt.id));
+      const announcement = announce(change.prompt, this.keyword(), this.queue.position(change.prompt.id));
       if (announcement) this.say(announcement);
     });
   }
@@ -49,7 +49,7 @@ export class ChatBot {
     const [command, argument] = text.trim().toLowerCase().split(/\s+/);
     const reply = (answer: string) => void channel.say(answer).catch(() => {});
 
-    if (command === this.settings().keyword.toLowerCase()) return this.explain(channel);
+    if (command === this.keyword().toLowerCase()) return this.explain(channel);
     if (!isModerator) return;
 
     const by = { kind: "moderator", name: user } as const;
@@ -91,14 +91,10 @@ export class ChatBot {
   private explain(channel: ChatChannel): void {
     if (Date.now() - (this.lastExplained.get(channel) ?? 0) < EXPLAIN_COOLDOWN_MS) return;
     this.lastExplained.set(channel, Date.now());
-    const { keyword, game } = this.settings();
-    const building = game ? `This stream is building: ${game}. ` : "";
     const url = this.pageUrls[channel.name];
     const page = url ? ` What's building: ${url}` : "";
     void channel
-      .say(
-        `${building}Donate, cheer or Super Chat with "${keyword} your idea" and the AI might build it live. Ideas are not guaranteed.${page}`,
-      )
+      .say(`Donate, cheer or Super Chat with "${this.keyword()} your idea" and the AI might build it live. Ideas are not guaranteed.${page}`)
       .catch(() => {});
   }
 

@@ -9,12 +9,6 @@ import type { AppDependencies } from "./app.js";
 import { accountOf, loggedIn, type Sessions } from "./session.js";
 
 const settingsSchema = z.object({
-  // One line, because it goes into chat messages. Optional for dashboards opened before this setting existed.
-  game: z
-    .string()
-    .max(100, "Describe your game in 100 characters or less")
-    .transform((text) => text.replace(/\s+/g, " ").trim())
-    .default(""),
   rules: z.object({
     keyword: z.string().regex(/^!\w{1,20}$/, "Keyword must look like !swarm"),
     maxLength: z.number().int().min(20).max(500),
