@@ -533,6 +533,9 @@ button.link {
   color: #e9e5ff;
 }
 .alert-preview-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   margin-top: 10px;
   font-size: 13px;
   font-weight: 600;

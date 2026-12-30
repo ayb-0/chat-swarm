@@ -212,7 +212,10 @@ function AlertPreview() {
           {viewer} joined the swarm <span>{amount}</span>
         </div>
         <div className="alert-preview-idea">{idea}</div>
-        <div className="alert-preview-label">ChatSwarm</div>
+        <div className="alert-preview-label">
+          <img src="/logo.svg" alt="" width={24} height={24} />
+          ChatSwarm
+        </div>
       </div>
     </div>
   );
