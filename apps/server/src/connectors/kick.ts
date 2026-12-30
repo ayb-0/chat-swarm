@@ -6,6 +6,8 @@ import type { ChatMessage } from "../chat/channel.js";
 import type { Connector } from "./connector.js";
 
 const API = "https://api.kick.com/public/v1";
+/** Anyone can send us a wrong signature, so those may not make us ask Kick for its key more often than this. */
+const KEY_REFRESH_MS = 10_000;
 
 type DonationHandler = (donation: Donation) => void;
 type ChatHandler = (message: ChatMessage) => void;
@@ -21,7 +23,7 @@ type ChatHandler = (message: ChatMessage) => void;
 export class KickWebhooks {
   private readonly donationHandlers = new Map<number, DonationHandler>();
   private readonly chatHandlers = new Map<number, ChatHandler>();
-  private publicKey: Promise<string> | undefined;
+  private publicKey: { pem: Promise<string>; askedAt: number; suspect: boolean } | undefined;
 
   constructor(private readonly log?: FastifyBaseLogger) {}
 
@@ -37,8 +39,8 @@ export class KickWebhooks {
       .update(signed)
       .verify(await this.key(), signature, "base64");
     if (!valid) {
-      // Kick may have rotated its key; fetch it again next time.
-      this.publicKey = undefined;
+      // Kick may have rotated its key; fetch it again soon.
+      if (this.publicKey) this.publicKey.suspect = true;
       this.log?.warn("Kick webhook with a wrong signature");
       return 401;
     }
@@ -93,12 +95,19 @@ export class KickWebhooks {
     return register(this.chatHandlers, broadcasterUserId, handler);
   }
 
+  /** Kick's key, asked for again when it stopped fitting. If Kick does not answer, the last one stays in use. */
   private key(): Promise<string> {
-    this.publicKey ??= fetchPublicKey().catch((error: unknown) => {
-      this.publicKey = undefined;
+    const last = this.publicKey;
+    if (last && !(last.suspect && Date.now() - last.askedAt >= KEY_REFRESH_MS)) return last.pem;
+
+    const current = { pem: fetchPublicKey(), askedAt: Date.now(), suspect: false };
+    current.pem = current.pem.catch((error: unknown) => {
+      current.suspect = true;
+      if (last) return last.pem;
       throw error;
     });
-    return this.publicKey;
+    this.publicKey = current;
+    return current.pem;
   }
 }
 
@@ -138,7 +147,9 @@ export function kickConnector(webhooks: KickWebhooks, broadcasterUserId: number,
 }
 
 async function fetchPublicKey(): Promise<string> {
-  const body = await (await fetch(`${API}/public-key`)).text();
+  const response = await fetch(`${API}/public-key`);
+  if (!response.ok) throw new Error(`Could not get Kick's public key: HTTP ${response.status}`);
+  const body = await response.text();
   try {
     return (JSON.parse(body) as { data: { public_key: string } }).data.public_key;
   } catch {

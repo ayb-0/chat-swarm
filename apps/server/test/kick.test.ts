@@ -35,7 +35,10 @@ const body = JSON.stringify({
 });
 const timestamp = "2026-12-12T20:00:00Z";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 describe("Kick webhook", () => {
   it("accepts a correctly signed Kicks gift", async () => {
@@ -72,6 +75,44 @@ describe("Kick webhook", () => {
     );
     expect(status).toBe(401);
     expect(donations).toHaveLength(0);
+  });
+
+  it("asks Kick for its key at most every 10 seconds, however many forgeries arrive, and survives Kick refusing", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { webhook } = await startedConnector();
+    const send = (signature: string) =>
+      webhook.handle(
+        { "kick-event-message-id": "01", "kick-event-message-timestamp": timestamp, "kick-event-signature": signature },
+        body,
+      );
+    const keyRequests = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/public-key")).length;
+
+    for (let i = 0; i < 20; i++) expect(await send("forged")).toBe(401);
+    expect(keyRequests()).toBe(1);
+
+    vi.mocked(fetch).mockImplementation(async () => new Response("slow down", { status: 429 }));
+    vi.setSystemTime(Date.now() + 10_000);
+    expect(await send(sign("01", timestamp, body))).toBe(200);
+    expect(keyRequests()).toBe(2);
+  });
+
+  it("picks up a new key after Kick changed it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { webhook } = await startedConnector();
+    const old = generateKeyPairSync("rsa", { modulusLength: 2048 }).publicKey.export({ type: "spki", format: "pem" });
+    vi.mocked(fetch).mockImplementationOnce(async () => new Response(JSON.stringify({ data: { public_key: old } })));
+    const send = () =>
+      webhook.handle(
+        {
+          "kick-event-message-id": "01",
+          "kick-event-message-timestamp": timestamp,
+          "kick-event-signature": sign("01", timestamp, body),
+        },
+        body,
+      );
+    expect(await send()).toBe(401);
+    vi.setSystemTime(Date.now() + 10_000);
+    expect(await send()).toBe(200);
   });
 });
 
