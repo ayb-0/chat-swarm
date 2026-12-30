@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useState, type FormEvent } from "react";
 import type {
   ConnectionStatus,
   DonationTool,
@@ -20,6 +20,7 @@ interface SectionProps {
 }
 
 const PLATFORM_NAMES: Record<Platform, string> = { twitch: "Twitch", youtube: "YouTube", kick: "Kick" };
+const TOOL_NAMES: Record<DonationTool, string> = { streamlabs: "Streamlabs", streamelements: "StreamElements" };
 const CURRENCIES = ["USD", "EUR", "GBP", "BITS", "KICKS"];
 
 /**
@@ -58,25 +59,21 @@ export function Overview({ data, connections }: { data: Dashboard; connections: 
 export function Connections({ data, reload, connections }: SectionProps & { connections: ConnectionStatus[] | null }) {
   const run = useAction();
   const { streamer, features } = data;
-  const [seToken, setSeToken] = useState("");
-  const [pasting, setPasting] = useState(false);
+  /** The tool whose token is being pasted. */
+  const [pasting, setPasting] = useState<DonationTool | null>(null);
   const live = (id: string) => connections?.find((c) => c.id === id);
 
   const disconnect = (name: string, path: string) =>
     confirm(`Disconnect ${name}?`) && run(async () => (await api("DELETE", path), reload()));
-  const saveSeToken = () =>
+  const saveToken = (tool: DonationTool, token: string) =>
     run(async () => {
-      await api("PUT", "/api/tools/streamelements", { token: seToken });
-      setPasting(false);
-      setSeToken("");
+      await api("PUT", `/api/tools/${tool}`, { token });
+      setPasting(null);
       await reload();
-    }, "StreamElements connected");
+    }, `${TOOL_NAMES[tool]} token saved`);
 
   const platforms = (Object.keys(PLATFORM_NAMES) as Platform[]).filter((p) => features.logins[p]);
-  const tools: { id: DonationTool; name: string; login: boolean }[] = [
-    ...(features.streamlabs ? [{ id: "streamlabs" as const, name: "Streamlabs", login: true }] : []),
-    { id: "streamelements", name: "StreamElements", login: features.streamelementsOAuth },
-  ];
+  const tools = Object.keys(TOOL_NAMES) as DonationTool[];
   // Bots on the platforms this streamer connected. Twitch and Kick may use the same name.
   const bots = [...new Set(streamer.platforms.flatMap(({ platform }) => features.bots[platform]?.toLowerCase() ?? []))];
 
@@ -103,45 +100,31 @@ export function Connections({ data, reload, connections }: SectionProps & { conn
           />
         );
       })}
-      {tools.map(({ id, name, login }) => {
+      {tools.map((id) => {
+        const name = TOOL_NAMES[id];
         const connected = streamer.donationTools.includes(id);
         return (
-          <ConnectionRow
-            key={id}
-            name={name}
-            account={connected ? "Tips become ideas too" : undefined}
-            live={live(id)}
-            action={
-              connected ? (
-                <button onClick={() => disconnect(name, `/api/tools/${id}`)}>Disconnect</button>
-              ) : login ? (
-                <a className="button" href={`/auth/${id}`}>
-                  Connect
-                </a>
-              ) : (
-                <button onClick={() => setPasting(!pasting)}>Connect</button>
-              )
-            }
-          />
+          <Fragment key={id}>
+            <ConnectionRow
+              name={name}
+              account={connected ? "Tips become ideas too" : undefined}
+              live={live(id)}
+              action={
+                connected ? (
+                  <button onClick={() => disconnect(name, `/api/tools/${id}`)}>Disconnect</button>
+                ) : features.toolLogins[id] ? (
+                  <a className="button" href={`/auth/${id}`}>
+                    Connect
+                  </a>
+                ) : (
+                  <button onClick={() => setPasting(pasting === id ? null : id)}>Connect</button>
+                )
+              }
+            />
+            {pasting === id && <PasteToken tool={id} onSave={(token) => saveToken(id, token)} />}
+          </Fragment>
         );
       })}
-      {pasting && (
-        <>
-          <p className="hint">
-            Open your{" "}
-            <a href="https://streamelements.com/dashboard/account/channels" target="_blank" rel="noreferrer">
-              StreamElements channels page
-            </a>
-            , click "Show secrets", copy the Overlay token and paste it here.
-          </p>
-          <div className="inline">
-            <input type="password" value={seToken} onChange={(e) => setSeToken(e.target.value)} placeholder="Overlay token" />
-            <button className="primary" onClick={saveSeToken} disabled={seToken.trim().length < 20}>
-              Save
-            </button>
-          </div>
-        </>
-      )}
       {bots.length > 0 && streamer.settings.chatBot && (
         <p className="hint">
           Type{" "}
@@ -152,6 +135,51 @@ export function Connections({ data, reload, connections }: SectionProps & { conn
         </p>
       )}
     </Card>
+  );
+}
+
+/** Where a streamer finds the token to paste, for tools without a login. */
+const TOKEN_HELP: Record<DonationTool, { page: string; url: string; steps: string; token: string }> = {
+  streamlabs: {
+    page: "Streamlabs API settings",
+    url: "https://streamlabs.com/dashboard#/settings/api-settings",
+    steps: "open API Tokens, copy your Socket API Token and paste it here.",
+    token: "Socket API Token",
+  },
+  streamelements: {
+    page: "StreamElements channels page",
+    url: "https://streamelements.com/dashboard/account/channels",
+    steps: 'click "Show secrets", copy the Overlay token and paste it here.',
+    token: "Overlay token",
+  },
+};
+
+/** The field hides what is pasted: streamers may do this while they are live. */
+function PasteToken({ tool, onSave }: { tool: DonationTool; onSave: (token: string) => void }) {
+  const [token, setToken] = useState("");
+  const help = TOKEN_HELP[tool];
+  return (
+    <>
+      <p className="hint">
+        Open your{" "}
+        <a href={help.url} target="_blank" rel="noreferrer">
+          {help.page}
+        </a>
+        , {help.steps}
+      </p>
+      <div className="inline">
+        <input
+          type="password"
+          value={token}
+          onChange={(e) => setToken(e.target.value)}
+          placeholder={help.token}
+          aria-label={help.token}
+        />
+        <button className="primary" onClick={() => onSave(token)} disabled={token.trim().length < 20}>
+          Save
+        </button>
+      </div>
+    </>
   );
 }
 

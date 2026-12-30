@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { summarize, type ServerFeatures, type StreamerLinks } from "@chatswarm/core";
-import type { StreamerKeys } from "../accounts.js";
+import { summarize, type DonationTool, type ServerFeatures, type StreamerLinks } from "@chatswarm/core";
+import type { StreamerKeys, ToolCredentials } from "../accounts.js";
 import { botNames } from "../chat/bots.js";
 import { postgresPromptStore } from "../prompt-store.js";
 import type { AppDependencies } from "./app.js";
@@ -18,6 +18,14 @@ const settingsSchema = z.object({
   chatBot: z.boolean(),
   queueLimit: z.number().int().min(1).max(50),
 });
+
+const donationTool = z.enum(["streamlabs", "streamelements"]);
+
+/** What a pasted token is, per tool. */
+const PASTED_TOKEN = {
+  streamlabs: "streamlabs-socket",
+  streamelements: "streamelements-token",
+} as const satisfies Record<DonationTool, ToolCredentials["kind"]>;
 
 /** Made-up viewers and ideas for a rehearsal: mostly fine, some that moderators must catch. */
 const REHEARSAL: [viewer: string, idea: string][] = [
@@ -53,8 +61,7 @@ export function registerDashboard(app: FastifyInstance, deps: AppDependencies & 
   /** Public: the landing page needs to know which logins exist. */
   app.get("/api/features", async (): Promise<ServerFeatures> => ({
     logins: { twitch: Boolean(oauth.twitch), youtube: Boolean(oauth.youtube), kick: Boolean(oauth.kick) },
-    streamlabs: Boolean(oauth.streamlabs),
-    streamelementsOAuth: Boolean(oauth.streamelements),
+    toolLogins: { streamlabs: Boolean(oauth.streamlabs), streamelements: Boolean(oauth.streamelements) },
     bots: await botNames(bots),
     aiSafety,
     devMode,
@@ -128,21 +135,24 @@ export function registerDashboard(app: FastifyInstance, deps: AppDependencies & 
     });
 
     /**
-     * Fallback for StreamElements while the OAuth app is not approved: the
-     * streamer pastes their overlay token (read-only, preferred) or their JWT.
+     * Connects a donation tool without an approved OAuth app: the streamer
+     * pastes their Streamlabs Socket API token, or their StreamElements overlay
+     * token (read-only, preferred) or JWT. A token the tool refuses is saved
+     * too; the connector then reports it in /api/status.
      */
-    scope.put("/api/tools/streamelements", async (request, reply) => {
+    scope.put<{ Params: { tool: string } }>("/api/tools/:tool", async (request, reply) => {
       const streamerId = accountOf(request);
+      const tool = donationTool.parse(request.params.tool);
       const parsed = z.object({ token: z.string().trim().min(20) }).safeParse(request.body);
-      if (!parsed.success) return reply.code(400).send({ error: "That does not look like a StreamElements token" });
-      await accounts.setDonationTool(streamerId, "streamelements", { kind: "streamelements-token", token: parsed.data.token });
+      if (!parsed.success) return reply.code(400).send({ error: "That does not look like the right token" });
+      await accounts.setDonationTool(streamerId, tool, { kind: PASTED_TOKEN[tool], token: parsed.data.token });
       await swarms.reload(streamerId);
       return { ok: true };
     });
 
     scope.delete<{ Params: { tool: string } }>("/api/tools/:tool", async (request, reply) => {
       const streamerId = accountOf(request);
-      const tool = z.enum(["streamlabs", "streamelements"]).parse(request.params.tool);
+      const tool = donationTool.parse(request.params.tool);
       await accounts.removeDonationTool(streamerId, tool);
       await swarms.reload(streamerId);
       return { ok: true };

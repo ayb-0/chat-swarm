@@ -18,13 +18,18 @@ class FakeSocket extends EventTarget {
   send(data: string) {
     this.sent.push(data);
   }
-  close() {}
+  close() {
+    this.dispatchEvent(new Event("close"));
+  }
   receive(data: string) {
     this.dispatchEvent(Object.assign(new Event("message"), { data }));
   }
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 describe("Streamlabs connector", () => {
   it("turns Streamlabs tips into donations and ignores relayed Twitch events", async () => {
@@ -48,6 +53,27 @@ describe("Streamlabs connector", () => {
     expect(donations).toEqual([
       expect.objectContaining({ id: "t1", viewer: "ThomasX72", money: { amount: 15, currency: "USD" }, message: "!swarm lava" }),
     ]);
+    await connector.stop();
+  });
+
+  it("says so when Streamlabs refuses the token, and recovers when a retry is accepted", async () => {
+    vi.stubGlobal("WebSocket", FakeSocket);
+    vi.useFakeTimers();
+    const statuses: string[] = [];
+    const connector = streamlabsConnector("wrong-token", createLogger());
+    await connector.start(
+      () => {},
+      (state) => statuses.push(state),
+    );
+    const refusedSocket = FakeSocket.last;
+    refusedSocket.receive('0{"pingInterval":25000}');
+    refusedSocket.receive('44"Authentication error"');
+    expect(statuses).toEqual(["error"]);
+
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(FakeSocket.last).not.toBe(refusedSocket);
+    FakeSocket.last.receive("40");
+    expect(statuses).toEqual(["error", "ok"]);
     await connector.stop();
   });
 

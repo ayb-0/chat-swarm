@@ -421,6 +421,37 @@ describe("Status, public page and admin", () => {
     expect((await call("GET", "/api/channel/twitch/nobody", undefined, false)).status).toBe(404);
   });
 
+  it("connects Streamlabs with a pasted token, stored encrypted", async () => {
+    // Never the real Streamlabs: this only checks what the server does with the token.
+    vi.stubGlobal(
+      "WebSocket",
+      class extends EventTarget {
+        close() {}
+      },
+    );
+    const token = "pasted-socket-token-123456";
+    const tools = async () =>
+      (await call<{ streamer: { donationTools: string[] } }>("GET", "/api/me")).data.streamer.donationTools;
+    try {
+      expect((await call("PUT", "/api/tools/streamlabs", { token: "short" })).status).toBe(400);
+      expect((await call("PUT", "/api/tools/streamlabs", { token }, false)).status).toBe(401);
+      expect(await tools()).not.toContain("streamlabs");
+
+      expect((await call("PUT", "/api/tools/streamlabs", { token: ` ${token} ` })).status).toBe(200);
+      expect(await tools()).toContain("streamlabs");
+      const [row] = await db.query<{ streamer_id: string; secret: string }>(
+        "SELECT streamer_id, secret FROM donation_tools WHERE tool = 'streamlabs'",
+      );
+      expect(row!.secret).not.toContain(token);
+      expect(await accounts.donationToolToken(row!.streamer_id, "streamlabs")).toEqual({ token, type: "socket" });
+
+      expect((await call("DELETE", "/api/tools/streamlabs")).status).toBe(200);
+      expect(await tools()).not.toContain("streamlabs");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("tells a StreamElements overlay token apart from a JWT", async () => {
     const [streamer] = await db.query<{ id: string }>("SELECT id FROM streamers WHERE display_name = 'Test streamer'");
     const id = streamer!.id;

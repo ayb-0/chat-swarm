@@ -6,6 +6,7 @@
  *
  *   server "0{...}"            open, with the ping interval
  *   server "40"                connected; only now does the server accept events
+ *   server "44..."             refused, e.g. a wrong token; the server leaves the socket open
  *   client "2" / server "3"    ping / pong to keep the connection alive
  *   "42[name, data]"           an event, in either direction
  */
@@ -13,6 +14,8 @@ export interface SocketIoHandlers {
   /** The connection is ready; `emit` sends an event to the server. */
   opened(emit: (name: string, data: unknown) => void): void;
   event(name: string, data: unknown): void;
+  /** The server does not accept this connection, e.g. because of a wrong token. `closed` follows. */
+  refused(): void;
   closed(): void;
   /** A packet that could not be read or handled. It is skipped; the connection stays open. */
   invalid(error: unknown): void;
@@ -43,6 +46,9 @@ export function openSocketIoV3(url: string, handlers: SocketIoHandlers): { close
       pinger = setInterval(() => socket.send("2"), pingInterval);
     } else if (packet === "40") {
       handlers.opened(emit);
+    } else if (packet.startsWith("44")) {
+      handlers.refused();
+      socket.close();
     } else if (packet.startsWith("42")) {
       const [name, data] = JSON.parse(packet.slice(2)) as [string, unknown];
       handlers.event(name, data);

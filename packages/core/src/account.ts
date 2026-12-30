@@ -49,9 +49,8 @@ export interface StreamerLinks {
 /** What this server offers, so the web app only shows what works. */
 export interface ServerFeatures {
   logins: Record<Platform, boolean>;
-  streamlabs: boolean;
-  /** OAuth for StreamElements. Without it, streamers paste their JWT. */
-  streamelementsOAuth: boolean;
+  /** Donation tools that connect with a login. For the others, streamers paste a token. */
+  toolLogins: Record<DonationTool, boolean>;
   /** Names of the ChatSwarm bot accounts per platform, if the server owner connected them. */
   bots: Record<Platform, string | null>;
   /** The server checks ideas with AI. Without it, auto-approve is off and only the built-in rules run. */
