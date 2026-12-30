@@ -12,8 +12,8 @@ export interface Config {
   localDataDir: string;
   sessionSecret: string;
   encryptionKey: string;
-  /** Lets the server owner connect the ChatSwarm bot account at /admin. */
-  adminKey: string;
+  /** The server owner's ChatSwarm account: may open /admin and connect the bots. Without it, nobody can. */
+  adminAccountId: string | undefined;
   anthropicApiKey: string | undefined;
   /** Shown on the privacy policy and terms pages. */
   contactEmail: string | undefined;
@@ -29,7 +29,7 @@ export interface Config {
  * Nothing is required for local development: missing secrets are generated
  * once and kept in the local data folder. In production (NODE_ENV=production)
  * they must be set explicitly, so they never end up in a container's disk.
- * Blank counts as missing: a blank ADMIN_KEY would open /admin to everyone.
+ * Blank counts as missing.
  */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const production = env.NODE_ENV === "production";
@@ -45,7 +45,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     localDataDir,
     sessionSecret: secret("SESSION_SECRET"),
     encryptionKey: secret("ENCRYPTION_KEY"),
-    adminKey: secret("ADMIN_KEY"),
+    adminAccountId: env.ADMIN_ACCOUNT_ID?.trim() || undefined,
     anthropicApiKey: env.ANTHROPIC_API_KEY || undefined,
     contactEmail: env.CONTACT_EMAIL || undefined,
     oauth: {

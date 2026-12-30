@@ -5,6 +5,9 @@ import type { Swarm } from "../swarms.js";
 import type { AppDependencies } from "./app.js";
 import type { Sessions } from "./session.js";
 
+/** How long someone can keep watching a queue after losing access to it. */
+const RECHECK_MS = 60_000;
+
 /** Whose queue a request may use, and who is acting. */
 interface Access {
   swarm: Swarm;
@@ -57,7 +60,17 @@ export function registerLive(
       const prompt = view(change.prompt);
       if (prompt) socket.send(JSON.stringify({ type: "prompt", prompt }));
     });
-    socket.on("close", unsubscribe);
+    // Resetting the keys, removing a mod or logging out must also end a view that is already open.
+    const recheck = setInterval(() => {
+      accessFor(request, ["moderator", "overlay"]).then(
+        (still) => still || socket.close(4401, "No access to this queue"),
+        () => {}, // The database is away for a moment; ask again next time.
+      );
+    }, RECHECK_MS);
+    socket.on("close", () => {
+      clearInterval(recheck);
+      unsubscribe();
+    });
   });
 
   const actorFor = ({ name }: Access): Actor => ({ kind: "moderator", name });

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import type { FastifyInstance } from "fastify";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -19,6 +20,9 @@ let accounts: Accounts;
 let moderators: Moderators;
 let baseUrl: string;
 let cookie = "";
+const ADMIN_ID = randomUUID();
+/** The server owner's session. */
+let adminCookie = "";
 
 beforeAll(async () => {
   process.env.LOG_LEVEL = "silent";
@@ -43,14 +47,14 @@ beforeAll(async () => {
     accounts,
     moderators,
     swarms,
-    // Only a bot login, to check it is locked behind the admin key. Starting a login makes no network calls.
+    // Only a bot login, to check it is locked to the server owner. Starting a login makes no network calls.
     oauth: { kick_bot: oauthProvider("kick_bot", { clientId: "id", clientSecret: "secret" }) },
     kickWebhooks,
     bots: {},
     publicUrl: "http://localhost",
     contactEmail: "hello@example.com",
     sessionSecret: "test-session-secret-123",
-    adminKey: "test-admin-key-1234567",
+    adminAccountId: ADMIN_ID,
     devMode: true,
     aiSafety: false,
     log,
@@ -60,6 +64,10 @@ beforeAll(async () => {
 
   const login = await fetch(`${baseUrl}/auth/dev`, { redirect: "manual" });
   cookie = login.headers.get("set-cookie")!.split(";")[0]!;
+  await db.query("INSERT INTO streamers (id, display_name, settings, keys, streaming) VALUES ($1, 'Owner', '{}', '', false)", [
+    ADMIN_ID,
+  ]);
+  adminCookie = `chatswarm_session=${encodeURIComponent(app.signCookie(ADMIN_ID))}`;
 });
 
 afterAll(async () => {
@@ -155,9 +163,9 @@ describe("ChatSwarm end to end", () => {
   });
 
   it("only lets the server owner connect a bot account", async () => {
-    // Logged in as a streamer, but without the admin key.
-    expect((await call("GET", "/auth/kick_bot")).status).toBe(401);
-    const owner = await fetch(`${baseUrl}/auth/kick_bot?key=test-admin-key-1234567`, { redirect: "manual" });
+    expect((await call("GET", "/auth/kick_bot")).status).toBe(403);
+    expect((await call("GET", "/auth/kick_bot", undefined, false)).status).toBe(403);
+    const owner = await fetch(`${baseUrl}/auth/kick_bot`, { redirect: "manual", headers: { cookie: adminCookie } });
     expect(owner.headers.get("location")).toContain("id.kick.com");
   });
 
@@ -297,6 +305,14 @@ describe("Moderators", () => {
 
     await call("DELETE", "/api/moderators", { platform: "twitch", login: "modguy" });
     expect((await as(mod.cookie, "POST", `/api/queue/pause?channel=${channel}`)).status).toBe(403);
+  });
+
+  it("opens the streamer's own queue through their login, without a key", async () => {
+    const { data: me } = await call<{ streamer: { id: string } }>("GET", "/api/me");
+    const { data } = await call<{ channels: { streamerId: string }[] }>("GET", "/api/mod/channels");
+    expect(data.channels.map((c) => c.streamerId)).toEqual([me.streamer.id]);
+    expect((await call("POST", `/api/queue/resume?channel=${me.streamer.id}`)).status).toBe(200);
+    expect((await call("POST", `/api/queue/resume?channel=${me.streamer.id}`, undefined, false)).status).toBe(403);
   });
 
   it("ties a mod added by name to their account, so a rename keeps access and the old name gives none", async () => {
@@ -464,10 +480,39 @@ describe("Status, public page and admin", () => {
     expect((await accounts.donationToolToken(id, "streamelements"))?.type).toBe("jwt");
   });
 
-  it("keeps the admin page behind the admin key", async () => {
-    expect((await fetch(`${baseUrl}/admin?key=wrong`)).status).toBe(401);
-    const page = await fetch(`${baseUrl}/admin?key=test-admin-key-1234567`);
-    expect(await page.text()).toContain("Test streamer");
+  it("only shows the admin page to the server owner", async () => {
+    expect((await fetch(`${baseUrl}/admin`)).status).toBe(401);
+
+    const streamer = await fetch(`${baseUrl}/admin`, { headers: { cookie } });
+    expect(streamer.status).toBe(403);
+    // Their own account ID, so an owner can find the one to put in the settings.
+    const { data: me } = await call<{ streamer: { id: string } }>("GET", "/api/me");
+    expect(await streamer.text()).toContain(me.streamer.id);
+
+    const owner = await fetch(`${baseUrl}/admin`, { headers: { cookie: adminCookie } });
+    expect(await owner.text()).toContain("Test streamer");
+  });
+
+  it("keeps addresses with keys out of the Referer header and our pages out of other sites", async () => {
+    const queue = await fetch(`${baseUrl}/moderate`);
+    expect(queue.headers.get("referrer-policy")).toBe("strict-origin");
+    expect(queue.headers.get("content-security-policy")).toBe("frame-ancestors 'none'");
+    expect((await fetch(`${baseUrl}/overlay`)).headers.get("content-security-policy")).toBeNull();
+  });
+
+  it("ends an open queue view after its key is reset", async () => {
+    const { data: me } = await call<Me>("GET", "/api/me");
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const socket = new WebSocket(`${baseUrl.replace("http", "ws")}/live?key=${keyOf(me.links.dock)}`);
+      await new Promise((resolve) => socket.addEventListener("message", resolve, { once: true }));
+      const closed = new Promise<number>((resolve) => socket.addEventListener("close", (event) => resolve(event.code)));
+      await call("POST", "/api/keys/reset");
+      vi.advanceTimersByTime(60_000);
+      expect(await closed).toBe(4401);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

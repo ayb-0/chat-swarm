@@ -19,8 +19,9 @@ services:
         generateValue: true
       - key: ENCRYPTION_KEY
         generateValue: true
-      - key: ADMIN_KEY
-        generateValue: true
+      # Your own account ID: log in and open /admin to see it. Lets you use /admin and connect the bots.
+      - key: ADMIN_ACCOUNT_ID
+        sync: false
       # Free Postgres from neon.tech. Render's own free database is deleted after 30 days.
       - key: DATABASE_URL
         sync: false

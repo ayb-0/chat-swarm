@@ -35,13 +35,15 @@ export function Overview({ data, connections }: { data: Dashboard; connections: 
     if (problems.length > 0) return problems.length === 1 ? "One thing needs fixing" : `${problems.length} things need fixing`;
     // Unknown for a moment while the page loads; no headline is better than a wrong one.
     if (!connections) return "\u00a0";
-    return aiReady ? "Ready to stream" : "Start chat's AI and you're ready";
+    return aiReady ? "Ready to stream" : null;
   };
+  const title = headline();
   return (
     <section className="overview">
-      <h1>{headline()}</h1>
+      {title && <h1>{title}</h1>}
       <div className="overview-actions">
-        <a className="button primary" href={data.links.dock} target="_blank" rel="noreferrer">
+        {/* Opens through the login, not links.dock: that URL holds a key, and this gets clicked live on stream. */}
+        <a className="button primary" href={`/mod?channel=${data.streamer.id}`} target="_blank" rel="noreferrer">
           Open queue
         </a>
         <CopyButton text={`${location.origin}/mod`} label="Copy link for mods" copied="Copied. Send it to your mods." />

@@ -88,11 +88,13 @@ export function registerDashboard(app: FastifyInstance, deps: AppDependencies & 
       return { ok: true };
     });
 
-    /** Channels the logged-in person may moderate. Their own channel is on /dashboard instead. */
+    /** Queues the logged-in person may open. Their own comes last, so /mod starts with the channels they moderate. */
     scope.get("/api/mod/channels", async (request, reply) => {
       const accountId = accountOf(request);
       const account = await accounts.get(accountId);
-      return { name: account?.displayName ?? "", channels: await moderators.channelsFor(accountId) };
+      const channels = await moderators.channelsFor(accountId);
+      if (account?.streaming) channels.push({ streamerId: accountId, displayName: account.displayName });
+      return { name: account?.displayName ?? "", channels };
     });
 
     scope.get("/api/moderators", async (request, reply) => {

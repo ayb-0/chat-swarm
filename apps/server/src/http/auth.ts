@@ -1,7 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import type { Platform } from "@chatswarm/core";
 import { streamlabsSocketToken, type BotLogin, type OAuthName, type TokenSet } from "../oauth.js";
-import { sameSecret } from "../secrets.js";
 import type { AppDependencies } from "./app.js";
 import type { Sessions } from "./session.js";
 
@@ -13,22 +12,22 @@ const PLATFORMS: OAuthName[] = ["twitch", "youtube", "kick"];
  *
  *   /auth/twitch, /auth/youtube, /auth/kick   log in, or add a platform when logged in
  *   /auth/streamlabs, /auth/streamelements    connect a donation tool (logged in)
- *   /auth/<platform>_bot?key=<admin key>      the server owner connects a ChatSwarm bot account
+ *   /auth/<platform>_bot                      the server owner (logged in) connects a ChatSwarm bot account
  *
  * The OAuth state and PKCE verifier travel in a short-lived signed cookie.
  */
 export function registerAuth(app: FastifyInstance, deps: AppDependencies & { sessions: Sessions }): void {
-  const { accounts, swarms, oauth, bots, publicUrl, adminKey, devMode, sessions } = deps;
+  const { accounts, swarms, oauth, bots, publicUrl, devMode, sessions } = deps;
   const secure = publicUrl.startsWith("https://");
   const redirectUri = (name: OAuthName) => `${publicUrl}/auth/${name}/callback`;
 
   /** `?as=mod` is a moderator logging in: they land on /mod, and a new account does not start a swarm. */
-  app.get<{ Params: { name: OAuthName }; Querystring: { key?: string; as?: string } }>("/auth/:name", async (request, reply) => {
+  app.get<{ Params: { name: OAuthName }; Querystring: { as?: string } }>("/auth/:name", async (request, reply) => {
     const provider = oauth[request.params.name];
     if (!provider) return reply.code(404).send("This login is not set up on this server.");
     // Bot accounts speak for ChatSwarm in every channel, so only the server owner may connect them.
     if (isBotLogin(provider.name)) {
-      if (!sameSecret(request.query.key ?? "", adminKey)) return reply.code(401).send("Wrong admin key.");
+      if (!(await sessions.isAdmin(request))) return reply.code(403).send("Only the server owner can connect a bot.");
     } else if (!PLATFORMS.includes(provider.name) && !(await sessions.accountId(request))) {
       return reply.redirect("/");
     }
@@ -53,7 +52,7 @@ export function registerAuth(app: FastifyInstance, deps: AppDependencies & { ses
       reply.clearCookie(FLOW_COOKIE, { path: "/auth" });
       const provider = oauth[request.params.name];
       const { code, state } = request.query;
-      // The flow cookie can only have been set by /auth/:name, which checked the admin key for the bot.
+      // The flow cookie can only have been set by /auth/:name, which checked that the owner is connecting the bot.
       if (!provider || !flow || flow.name !== provider.name || !code || state !== flow.state) {
         return reply.redirect("/?error=login");
       }

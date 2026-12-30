@@ -29,7 +29,8 @@ export interface AppDependencies {
   bots: Bots;
   publicUrl: string;
   sessionSecret: string;
-  adminKey: string;
+  /** The account that may open /admin and connect the bots. */
+  adminAccountId: string | undefined;
   devMode: boolean;
   /** Ideas are checked with AI as well as the built-in rules. */
   aiSafety: boolean;
@@ -58,22 +59,31 @@ export function createLogger(): FastifyBaseLogger {
  *   live       moderator page, OBS dock, overlay, live updates (per-streamer keys)
  *   webhooks   Kick (signature-checked)
  *   channel    a streamer's public page of ideas
- *   admin      the operator's overview (admin key)
+ *   admin      the operator's overview (the owner's session)
  * plus the MCP endpoint for the streamer's AI.
  */
 export async function createApp(deps: AppDependencies): Promise<FastifyInstance> {
   const app = Fastify({ loggerInstance: deps.log, trustProxy: true });
   await app.register(cookie, { secret: deps.sessionSecret });
   await app.register(websocket);
+  app.addHook("onSend", async (request, reply) => {
+    // Some addresses hold a key. Without this the browser repeats them in the Referer header, which proxies log.
+    reply.header("referrer-policy", "strict-origin");
+    // Nobody may put our buttons inside their page. The overlay has none, and stream tools may embed it.
+    if (request.routeOptions.url !== "/overlay") reply.header("content-security-policy", "frame-ancestors 'none'");
+  });
 
-  const sessions = new Sessions(deps.db, deps.publicUrl.startsWith("https://"));
+  const sessions = new Sessions(deps.db, {
+    secure: deps.publicUrl.startsWith("https://"),
+    adminAccountId: deps.adminAccountId,
+  });
   registerPages(app, { ...deps, sessions });
   registerAuth(app, { ...deps, sessions });
   registerDashboard(app, { ...deps, sessions });
   registerLive(app, { ...deps, sessions });
   registerWebhooks(app, deps);
   registerChannel(app, deps);
-  registerAdmin(app, deps);
+  registerAdmin(app, { ...deps, sessions });
   registerMcp(app, deps);
   return app;
 }

@@ -29,7 +29,7 @@ Real platforms need their OAuth apps in `.env`; `.env.example` lists each one wi
 
 ## The ChatSwarm bot
 
-One bot account talks in every streamer's Twitch chat. As the server owner, connect it once: open `/auth/twitch_bot?key=<ADMIN_KEY>` and log in with the bot's Twitch account. Locally, the server prints this link on start. Streamers should `/mod` the bot in their chat.
+One bot account talks in every streamer's Twitch chat. As the server owner, log in to ChatSwarm, open `/admin` to see your account ID and set it as `ADMIN_ACCOUNT_ID`. After a restart, open `/auth/twitch_bot` once and log in with the bot's Twitch account. Streamers should `/mod` the bot in their chat.
 
 Moderators and the broadcaster can use, in chat:
 
@@ -68,7 +68,7 @@ Each streamer has three secret links, shown in the dashboard and resettable in o
 | Overlay (`/overlay?key=`) | OBS overlay              | read only                               |
 | AI (`/mcp`, bearer token) | MCP endpoint             | receive approved ideas, report progress |
 
-The AI key goes in an `Authorization: Bearer` header; `/mcp?key=` works too, for clients that only take a URL. Approved ideas (never pending ones) are public at `/<platform>/<login>`. The server owner sees every streamer at `/admin?key=<ADMIN_KEY>`.
+The AI key goes in an `Authorization: Bearer` header; `/mcp?key=` works too, for clients that only take a URL. Approved ideas (never pending ones) are public at `/<platform>/<login>`. The server owner sees every streamer at `/admin`, using their normal login.
 
 ## Production
 
@@ -108,7 +108,7 @@ To put the newest code live, run `sh update.sh` in `deploy/`. It makes a backup 
 docker compose up
 ```
 
-runs ChatSwarm with Postgres on port 3000, without HTTPS. Set `PUBLIC_URL`, `SESSION_SECRET`, `ENCRYPTION_KEY` and `ADMIN_KEY`, and register `PUBLIC_URL/auth/<name>/callback` in each OAuth app. Kick webhooks go to `PUBLIC_URL/webhooks/kick`.
+runs ChatSwarm with Postgres on port 3000, without HTTPS. Set `PUBLIC_URL`, `SESSION_SECRET` and `ENCRYPTION_KEY`, and register `PUBLIC_URL/auth/<name>/callback` in each OAuth app. Kick webhooks go to `PUBLIC_URL/webhooks/kick`.
 
 ## Checks
 

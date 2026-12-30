@@ -67,7 +67,7 @@ const app = await createApp({
   bots,
   publicUrl: config.publicUrl,
   sessionSecret: config.sessionSecret,
-  adminKey: config.adminKey,
+  adminAccountId: config.adminAccountId,
   devMode: config.devMode,
   aiSafety: Boolean(config.anthropicApiKey),
   contactEmail: config.contactEmail,
@@ -80,8 +80,7 @@ if (config.devMode) app.log.info(`Dev mode: log in as a test streamer at ${confi
 for (const [platform, name] of Object.entries(await botNames(bots))) {
   if (bots[platform as Platform] && !name) {
     app.log.info(
-      // Never log the admin key itself: logs are shared and kept longer than secrets should be.
-      `No ChatSwarm bot on ${platform} yet. Connect it at ${config.publicUrl}/auth/${platform}_bot?key=<ADMIN_KEY>`,
+      `No ChatSwarm bot on ${platform} yet. Log in as the server owner and connect it at ${config.publicUrl}/auth/${platform}_bot`,
     );
   }
 }

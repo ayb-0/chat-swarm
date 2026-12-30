@@ -13,8 +13,12 @@ const THIRTY_DAYS = 60 * 60 * 24 * 30;
 export class Sessions {
   constructor(
     private readonly db: Database,
-    /** Send the cookie over HTTPS only. */
-    private readonly secure: boolean,
+    private readonly options: {
+      /** Send the cookie over HTTPS only. */
+      secure: boolean;
+      /** The server owner's account. Undefined means there is no admin. */
+      adminAccountId: string | undefined;
+    },
   ) {}
 
   /** The logged-in account's id, or undefined if there is no valid session. */
@@ -24,23 +28,25 @@ export class Sessions {
     const { valid, value } = request.unsignCookie(raw);
     if (!valid || !value) return undefined;
     const [id, version = "0"] = value.split(":");
-    const [row] = await this.db.query<{ session_version: number }>(
-      "SELECT session_version FROM streamers WHERE id = $1",
-      [id],
-    );
+    const [row] = await this.db.query<{ session_version: number }>("SELECT session_version FROM streamers WHERE id = $1", [id]);
     return row && String(row.session_version) === version ? id : undefined;
   }
 
+  /** Whether the server owner is logged in here. */
+  async isAdmin(request: FastifyRequest): Promise<boolean> {
+    const { adminAccountId } = this.options;
+    return adminAccountId !== undefined && (await this.accountId(request)) === adminAccountId;
+  }
+
   async start(reply: FastifyReply, accountId: string): Promise<void> {
-    const [row] = await this.db.query<{ session_version: number }>(
-      "SELECT session_version FROM streamers WHERE id = $1",
-      [accountId],
-    );
+    const [row] = await this.db.query<{ session_version: number }>("SELECT session_version FROM streamers WHERE id = $1", [
+      accountId,
+    ]);
     reply.setCookie(SESSION_COOKIE, `${accountId}:${row?.session_version ?? 0}`, {
       path: "/",
       httpOnly: true,
       sameSite: "lax",
-      secure: this.secure,
+      secure: this.options.secure,
       signed: true,
       maxAge: THIRTY_DAYS,
     });

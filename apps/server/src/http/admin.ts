@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
-import { sameSecret } from "../secrets.js";
 import type { AppDependencies } from "./app.js";
 import { escapeHtml } from "./link-preview.js";
+import type { Sessions } from "./session.js";
 
 interface StreamerRow {
   id: string;
@@ -12,16 +12,22 @@ interface StreamerRow {
 }
 
 /**
- * The operator's overview at /admin?key=<ADMIN_KEY>: who streams with
- * ChatSwarm, how busy they are, and which connections are broken.
+ * The operator's overview at /admin: who streams with ChatSwarm, how busy
+ * they are, and which connections are broken. Only for the server owner's
+ * account. Anyone else sees their own account ID, which is how an owner finds
+ * the value for ADMIN_ACCOUNT_ID.
  */
 export function registerAdmin(
   app: FastifyInstance,
-  { db, swarms, adminKey }: Pick<AppDependencies, "db" | "swarms" | "adminKey">,
+  { db, swarms, sessions }: Pick<AppDependencies, "db" | "swarms"> & { sessions: Sessions },
 ): void {
   app.get("/admin", async (request, reply) => {
-    const { key } = request.query as { key?: string };
-    if (!sameSecret(key ?? "", adminKey)) return reply.code(401).send("Wrong admin key.");
+    if (!(await sessions.isAdmin(request))) {
+      const accountId = await sessions.accountId(request);
+      return accountId
+        ? reply.code(403).send(`Only for the server owner. Your account ID is ${accountId}`)
+        : reply.code(401).send("Log in on the homepage first.");
+    }
 
     const streamers = await db.query<StreamerRow>(
       `SELECT s.id, s.display_name, s.created_at,

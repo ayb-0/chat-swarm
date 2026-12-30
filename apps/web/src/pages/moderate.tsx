@@ -6,7 +6,7 @@ import { useLiveQueue } from "../queue/use-live-queue";
 import { ToastProvider, useAction } from "../toast";
 import "../styles.css";
 
-/** The streamer's own OBS dock opens this page with a key; moderators come to /mod and log in. */
+/** The streamer's OBS dock opens this page with a key; everyone else, the streamer too, comes to /mod and logs in. */
 const key = new URLSearchParams(location.search).get("key");
 const SETTLED: PromptStatus[] = ["done", "failed", "skipped", "undone"];
 
@@ -97,7 +97,7 @@ const LOGINS: { platform: Platform; label: string; color: string }[] = [
 
 type ModState = { kind: "loading" } | { kind: "login"; features: ServerFeatures } | { kind: "in"; channels: ModChannel[] };
 
-/** /mod: log in with the platform you moderate on, then pick a channel. */
+/** /mod: log in, then pick a channel. `?channel=` picks one right away. */
 function ModHome() {
   const [state, setState] = useState<ModState>({ kind: "loading" });
   const [channelId, setChannelId] = useState(() => new URLSearchParams(location.search).get("channel"));
