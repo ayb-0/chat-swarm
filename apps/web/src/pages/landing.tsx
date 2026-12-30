@@ -152,8 +152,8 @@ function Landing() {
       </section>
 
       <section className="home-demo">
-        <DemoVideo label="Demo: three ideas from chat change a game" />
-        <p className="muted">Simulated tips, real AI builds. The waiting is cut.</p>
+        <DemoVideo label="Demo: viewers tip ideas that become part of a game, and mods undo a bad one" />
+        <p className="muted">Demo with simulated tips. The waiting is cut.</p>
       </section>
 
       <section className="home-loop">
