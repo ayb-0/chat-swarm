@@ -86,7 +86,7 @@ for (const [platform, name] of Object.entries(await botNames(bots))) {
 }
 
 /**
- * Render sends SIGTERM on every deploy and waits 30 seconds. Every queue change
+ * Docker sends SIGTERM on every update and waits 30 seconds. Every queue change
  * is saved first; open AI long-polls get a few seconds, then the process exits
  * and the AI reconnects to the new server by itself.
  */

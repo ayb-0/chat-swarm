@@ -6,6 +6,8 @@ export interface Dashboard {
   streamer: Streamer;
   links: StreamerLinks;
   features: ServerFeatures;
+  /** The server checks ideas with AI. Without it, auto-approve is off and only the built-in rules run. */
+  aiSafety: boolean;
 }
 
 /** Loads everything the dashboard shows. Call `reload` after any change. */
@@ -14,7 +16,7 @@ export function useDashboard() {
 
   const reload = useCallback(async () => {
     const [me, features] = await Promise.all([
-      api<{ streamer: Streamer; links: StreamerLinks }>("GET", "/api/me"),
+      api<Omit<Dashboard, "features">>("GET", "/api/me"),
       api<ServerFeatures>("GET", "/api/features"),
     ]);
     setData({ ...me, features });

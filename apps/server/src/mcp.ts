@@ -22,7 +22,7 @@ const OPENED_IN_BROWSER = `<!doctype html><meta charset="utf-8"><title>ChatSwarm
 <style>:root{color-scheme:dark}body{background:#0f0f11;color:#ececee}a{color:#7aa7ff}</style>
 <body style="font:16px/1.5 system-ui,sans-serif;max-width:520px;margin:15vh auto;padding:0 24px">
 <h1 style="font-size:22px">This link is for your AI, not your browser</h1>
-<p>Go back to your <a href="/dashboard">ChatSwarm dashboard</a> and follow <b>Connect your AI</b>. It shows what to do in Claude Code or Codex.</p>
+<p>Go back to your <a href="/dashboard">ChatSwarm dashboard</a> and follow <b>Chat's AI</b>. It shows what to do in Claude Code or Codex.</p>
 <p style="color:#888">Keep this link private: anyone with it receives your approved ideas.</p>`;
 
 /**

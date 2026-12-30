@@ -38,7 +38,7 @@ export const DEFAULT_SETTINGS: StreamerSettings = { rules: DEFAULT_RULES, autoAp
 
 /** The streamer's secret links. */
 export interface StreamerLinks {
-  /** Moderator queue and OBS dock. Shareable with mods. */
+  /** The queue as an OBS dock. Only for the streamer; mods log in at /mod. */
   dock: string;
   /** OBS overlay. Read-only. */
   overlay: string;
@@ -46,15 +46,13 @@ export interface StreamerLinks {
   mcp: string;
 }
 
-/** What this server offers, so the web app only shows what works. */
+/** What this server offers, so the web app only shows what works. Anyone can read this. */
 export interface ServerFeatures {
   logins: Record<Platform, boolean>;
   /** Donation tools that connect with a login. For the others, streamers paste a token. */
   toolLogins: Record<DonationTool, boolean>;
   /** Names of the ChatSwarm bot accounts per platform, if the server owner connected them. */
   bots: Record<Platform, string | null>;
-  /** The server checks ideas with AI. Without it, auto-approve is off and only the built-in rules run. */
-  aiSafety: boolean;
   devMode: boolean;
 }
 

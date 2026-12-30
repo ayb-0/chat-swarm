@@ -63,7 +63,6 @@ export function registerDashboard(app: FastifyInstance, deps: AppDependencies & 
     logins: { twitch: Boolean(oauth.twitch), youtube: Boolean(oauth.youtube), kick: Boolean(oauth.kick) },
     toolLogins: { streamlabs: Boolean(oauth.streamlabs), streamelements: Boolean(oauth.streamelements) },
     bots: await botNames(bots),
-    aiSafety,
     devMode,
   }));
 
@@ -76,7 +75,8 @@ export function registerDashboard(app: FastifyInstance, deps: AppDependencies & 
       const streamerId = accountOf(request);
       const streamer = await accounts.get(streamerId);
       if (!streamer) return reply.code(401).send({ error: "Not logged in" });
-      return { streamer, links: links(publicUrl, await accounts.keys(streamerId)) };
+      // aiSafety is only told here, not in the public features: trolls need not know which checks are off.
+      return { streamer, links: links(publicUrl, await accounts.keys(streamerId)), aiSafety };
     });
 
     scope.put("/api/settings", async (request, reply) => {

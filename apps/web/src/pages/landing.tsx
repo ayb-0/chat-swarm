@@ -50,7 +50,10 @@ const FEATURES = [
     "Ideas come with tips, bits and Kicks through Twitch, Kick, StreamElements and Streamlabs. We take no cut.",
   ],
   ["Live in five minutes", "Log in, drop the overlay in OBS, paste one line into your AI. No app to install."],
-  ["Chaos, contained", "Mods approve everything, viewer text is treated as untrusted, and Panic stops the swarm instantly."],
+  [
+    "Chaos, contained",
+    "Mods approve everything, viewer text is treated as untrusted, and Panic skips everything that is waiting.",
+  ],
 ];
 
 /** Invented viewers and ideas for the alert preview, the kind of thing chat sends on a vibecoding stream. */

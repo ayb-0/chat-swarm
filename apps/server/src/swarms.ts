@@ -137,7 +137,7 @@ export class Swarms {
     const chatBot = streamer.settings.chatBot;
     const addChat = (channel: ChatChannel | false | undefined, platform: Platform, broadcasterId: string) => {
       const status: ConnectionStatus = { id: `${platform}-bot`, label: `${PLATFORM_LABELS[platform]} chat bot`, state: "off" };
-      if (!chatBot) status.detail = "Turned off in Rules.";
+      if (!chatBot) status.detail = "Turned off in Price and rules.";
       else if (!channel) {
         status.state = "error";
         status.detail = "This server has no ChatSwarm bot for this platform yet. Mods can still use the queue.";
@@ -317,8 +317,9 @@ class Running implements Swarm {
   }
 
   private agentStatus(): ConnectionStatus {
-    const status = { id: "ai", label: "Your AI" };
-    if (this.agentLastSeen === undefined) return { ...status, state: "off", detail: "Not connected yet. See Connect your AI." };
+    const status = { id: "ai", label: "Chat's AI" };
+    if (this.agentLastSeen === undefined)
+      return { ...status, state: "off", detail: "Not connected yet. See Chat's AI on the dashboard." };
     const ago = Date.now() - this.agentLastSeen;
     // It does not call in while it builds, so silence with an idea in hand is normal for a while.
     const idea = this.queue.inProgress();

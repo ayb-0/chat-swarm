@@ -376,7 +376,7 @@ export function Rules({ data, reload }: SectionProps) {
           Post updates in chat
         </label>
         {/* Only when the server has the AI check: without it, every idea needs a mod anyway. */}
-        {data.features.aiSafety && (
+        {data.aiSafety && (
           <label className="field">
             <input
               type="checkbox"

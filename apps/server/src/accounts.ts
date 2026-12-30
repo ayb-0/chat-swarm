@@ -5,7 +5,7 @@ import type { OAuthName, OAuthProvider, Profile, TokenSet } from "./oauth.js";
 import { hashKey, newKey, type Secrets } from "./secrets.js";
 
 /**
- * moderator: moderator page, OBS dock and its API. Shareable with mods.
+ * moderator: the queue as an OBS dock, and its API. Only for the streamer; mods log in instead.
  * overlay:   the OBS overlay. Read-only, harmless if shown on stream.
  * agent:     the MCP endpoint for the streamer's AI.
  */

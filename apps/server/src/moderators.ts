@@ -21,8 +21,8 @@ export class Moderators {
   private readonly known = new Map<string, Promise<Set<string>>>();
 
   /**
-   * The platform list each streamer had at the last sync. Syncs run around the clock, and the
-   * database can only go to sleep (and stay free) if an unchanged list does not touch it.
+   * The platform list each streamer had at the last sync. Syncs run around the clock, so an
+   * unchanged list does not touch the database.
    */
   private readonly synced = new Map<string, string>();
 

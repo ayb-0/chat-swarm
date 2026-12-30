@@ -119,6 +119,17 @@ describe("ChatSwarm end to end", () => {
     expect(data).toMatchObject({ logins: { twitch: false, youtube: false, kick: false }, devMode: true });
   });
 
+  it("tells only streamers whether the AI safety check is on", async () => {
+    expect((await call("GET", "/api/features", undefined, false)).data).not.toHaveProperty("aiSafety");
+    expect((await call("GET", "/api/me")).data).toHaveProperty("aiSafety", false);
+  });
+
+  it("does not show internal errors to visitors", async () => {
+    // Postgres refuses a zero byte, which makes the query itself fail.
+    const broken = await call("GET", "/api/channel/twitch/%00", undefined, false);
+    expect(broken).toEqual({ status: 500, data: { error: "Something went wrong. Try again." } });
+  });
+
   it("tells the homepage who is logged in, and shows it to them too", async () => {
     expect((await call("GET", "/api/session")).data).toEqual({ loggedIn: true });
     expect((await call("GET", "/api/session", undefined, false)).data).toEqual({ loggedIn: false });

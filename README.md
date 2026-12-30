@@ -2,6 +2,8 @@
 
 Let your viewers prompt your AI. Viewers donate, cheer, Super Chat or gift Kicks with `!swarm <idea>`, moderators approve it, and the streamer's own AI agent (Claude Code, Codex, anything that speaks MCP) builds it live.
 
+Free for streamers at [chatswarm.app](https://chatswarm.app), on Twitch and Kick. You can also run your own.
+
 ```
 donation with "!swarm ..."  →  safety check  →  moderator approves  →  AI agent builds it over MCP
                                                                     →  glowing alert on stream
@@ -16,20 +18,26 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000 and click **Log in as a test streamer**. The dashboard walks you through the rest:
+Open http://localhost:3000 and click **Log in as a test streamer**. The dashboard has everything on one page:
 
-1. **Channels** – connect Twitch, YouTube or Kick.
-2. **Donation tools** – connect Streamlabs or StreamElements.
-3. **Rules** – keyword, minimum amounts, chat bot.
-4. **Connect your AI** – add the MCP server and start a separate, restricted session for chat in your game project (Claude Code or Codex, in the app or the CLI).
-5. **OBS** – add the overlay as a Browser Source and the queue as a Custom Browser Dock.
-6. **Try it** – send a free test prompt, approve it in the queue, watch the AI build it.
+1. **Connections** – your channels (Twitch, Kick, YouTube) and tip service (Streamlabs, StreamElements).
+2. **Chat's AI** – connect Claude Code or Codex, in the app or the CLI, and start a separate session for chat in your game's folder. The Claude Code CLI setup is the safest: it has no web access and stays inside that folder.
+3. **Links** – add the alert to OBS as a Browser Source and the queue as a Custom Browser Dock.
+4. **Price and rules** – keyword, lowest tip per currency, how many ideas may wait, chat bot.
+5. **Try it for free** – send a test idea, approve it in the queue and watch the AI build it.
+6. **Mods** – who may use your queue. Twitch mods are added by themselves, Kick mods after they chat once.
 
 Real platforms need their OAuth apps in `.env`; `.env.example` lists each one with its redirect URL.
 
 ## The ChatSwarm bot
 
-One bot account talks in every streamer's Twitch chat. As the server owner, log in to ChatSwarm, open `/admin` to see your account ID and set it as `ADMIN_ACCOUNT_ID`. After a restart, open `/auth/twitch_bot` once and log in with the bot's Twitch account. Streamers should `/mod` the bot in their chat.
+One bot account per platform talks in every streamer's chat. To connect them on your own server:
+
+1. Log in to ChatSwarm and open `/admin`. It shows your account ID.
+2. Set that ID as `ADMIN_ACCOUNT_ID` and restart the server. You are now the server owner.
+3. Open `/auth/twitch_bot` and `/auth/kick_bot` once each and log in with the bot's account.
+
+Streamers should `/mod` the bot in their chat.
 
 Moderators and the broadcaster can use, in chat:
 
@@ -39,7 +47,7 @@ Moderators and the broadcaster can use, in chat:
 
 The bot never repeats an idea before a moderator approved it, so trolls can't make it say anything. `!swarmblock 12` ignores every future idea from the viewer of #12. Auto-approve only works when the server has an `ANTHROPIC_API_KEY` for the AI safety check.
 
-Viewers who type `!swarm` get a short explanation with a link to the streamer's public page (`/twitch/<login>`), at most once a minute.
+Viewers who type `!swarm` get a short explanation with a link to the streamer's public page (`/<platform>/<login>`), at most once a minute.
 
 ## How the code is organized
 
@@ -51,39 +59,32 @@ Deep modules with small interfaces; platform details stay inside the file that t
   - `swarms.ts` – runs one queue per streamer and rebuilds its connections when accounts or settings change.
   - `accounts.ts` – streamers, settings, access keys, platform logins, donation tools and token refresh. Secrets are encrypted (`secrets.ts`).
   - `oauth.ts` – one OAuth implementation; the differences between services are a table.
+  - `moderators.ts` – who may moderate whose queue, learned from the platforms or added by hand.
   - `connectors/` – one file per donation source, each emitting the shared `Donation` type.
-  - `chat/` – the chat bot and the Twitch bot connection.
+  - `chat/` – the chat bot and its connection to each platform.
   - `safety.ts`, `mcp.ts` – safety check and the endpoint for the streamer's AI.
-  - `http/` – pages, auth, dashboard API, live API and webhooks.
+  - `retention.ts` – deletes ideas and donation records after 90 days.
+  - `http/` – pages, auth, dashboard API, live API, public channel page, admin page and webhooks.
   - `public/overlay.html` – the OBS overlay, kept as one plain page so it is light inside OBS.
-- `apps/web` – the React app (Vite): landing page, dashboard and queue. The server serves its build, so everything runs on one port.
+- `apps/web` – the React app (Vite): landing page, dashboard, queue and public channel page. The server serves its build, so everything runs on one port.
 
-## Links and keys
+## Logins and keys
 
-Each streamer has three secret links, shown in the dashboard and resettable in one click:
+People log in. Streamers and moderators open the queue at `/mod` with their Twitch or Kick account, and the server owner sees every streamer at `/admin`.
 
-| Link                      | Opens                    | Can                                     |
-| ------------------------- | ------------------------ | --------------------------------------- |
-| Queue (`/moderate?key=`)  | moderator page, OBS dock | approve, skip, undo, pause, panic       |
-| Overlay (`/overlay?key=`) | OBS overlay              | read only                               |
-| AI (`/mcp`, bearer token) | MCP endpoint             | receive approved ideas, report progress |
+OBS and the AI can't log in, so each streamer has three secret links for them. The dashboard copies them without showing them and resets them in one click:
 
-The AI key goes in an `Authorization: Bearer` header; `/mcp?key=` works too, for clients that only take a URL. Approved ideas (never pending ones) are public at `/<platform>/<login>`. The server owner sees every streamer at `/admin`, using their normal login.
+| Link                      | For          | Can                                      |
+| ------------------------- | ------------ | ---------------------------------------- |
+| Queue (`/moderate?key=`)  | the OBS dock | approve, skip, block, undo, pause, panic |
+| Overlay (`/overlay?key=`) | OBS alerts   | read approved ideas                      |
+| AI (`/mcp`, bearer token) | the AI       | receive approved ideas, report progress  |
 
-## Production
+The AI key goes in an `Authorization: Bearer` header; `/mcp?key=` works too, for clients that only take a URL. Approved ideas (never pending ones) are public at `/<platform>/<login>`.
 
-### Render (free)
+## Run your own
 
-1. Create a free Postgres database at [neon.tech](https://neon.tech) (region Frankfurt) and copy its connection string.
-2. In Render: New → Blueprint, pick this repo. `render.yaml` sets everything up and generates the secrets.
-3. Paste the Neon connection string as `DATABASE_URL`. Add OAuth credentials when you have them (see `.env.example`).
-4. Register `https://<your-app>.onrender.com/auth/<name>/callback` in each OAuth app.
-
-Render checks `/health`. Prompts and donation records are deleted after 90 days. The server is compiled with esbuild (`npm run build`) and runs as plain JavaScript.
-
-Free Render services sleep after 15 minutes without traffic. The OBS overlay and queue ping every few minutes, so ChatSwarm stays awake while a streamer has OBS open and wakes up (in about a minute) when they open it.
-
-### Your own server
+### On a server
 
 `deploy/` runs everything on one Linux server with Docker: HTTPS, the app, Postgres and a daily backup. Point your domain and its `www` name at the server first and open ports 80 and 443.
 
@@ -102,7 +103,7 @@ sh restore.sh backups/<file>.dump
 
 To put the newest code live, run `sh update.sh` in `deploy/`. It makes a backup first and restarts ChatSwarm, so do it when nobody is streaming.
 
-### Docker on your computer
+### With Docker on your computer
 
 ```
 docker compose up
