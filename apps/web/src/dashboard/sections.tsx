@@ -139,17 +139,17 @@ export function Connections({ data, reload, connections }: SectionProps & { conn
 }
 
 /** Where a streamer finds the token to paste, for tools without a login. */
-const TOKEN_HELP: Record<DonationTool, { page: string; url: string; steps: string; token: string }> = {
+const TOKEN_HELP: Record<DonationTool, { page: string; url: string; steps: string[]; token: string }> = {
   streamlabs: {
     page: "Streamlabs API settings",
     url: "https://streamlabs.com/dashboard#/settings/api-settings",
-    steps: "open API Tokens, copy your Socket API Token and paste it here.",
+    steps: ["Click API Tokens on that page.", "Copy your Socket API Token. It's the second one.", "Paste it here."],
     token: "Socket API Token",
   },
   streamelements: {
     page: "StreamElements channels page",
     url: "https://streamelements.com/dashboard/account/channels",
-    steps: 'click "Show secrets", copy the Overlay token and paste it here.',
+    steps: ['Click "Show secrets" on that page.', "Copy the Overlay token.", "Paste it here."],
     token: "Overlay token",
   },
 };
@@ -160,13 +160,18 @@ function PasteToken({ tool, onSave }: { tool: DonationTool; onSave: (token: stri
   const help = TOKEN_HELP[tool];
   return (
     <>
-      <p className="hint">
-        Open your{" "}
-        <a href={help.url} target="_blank" rel="noreferrer">
-          {help.page}
-        </a>
-        , {help.steps}
-      </p>
+      <ol className="hint">
+        <li>
+          Open your{" "}
+          <a href={help.url} target="_blank" rel="noreferrer">
+            {help.page}
+          </a>
+          .
+        </li>
+        {help.steps.map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
       <div className="inline">
         <input
           type="password"
