@@ -227,7 +227,7 @@
         }
         if (prompt.status === "building")
           showStatus(`<span class="dot"></span>Building #${prompt.number}: ${escape(prompt.text)}`);
-        if (prompt.status === "done") showStatus(`✓ #${prompt.number} is in the game`, 6000);
+        if (prompt.status === "done") showStatus(`✓ #${prompt.number} is built`, 6000);
         if (prompt.status === "failed") showStatus(`✗ Could not build #${prompt.number}`, 6000);
         if (prompt.status === "undone") showStatus(`↺ #${prompt.number} was taken out`, 6000);
       }

@@ -183,14 +183,14 @@ export class PromptQueue {
     return [...this.prompts.values()].find((prompt) => AT_THE_AI.includes(prompt.status));
   }
 
-  /** Asks the AI to take a finished prompt back out of the game. */
+  /** Asks the AI to take a finished prompt back out. */
   undo(id: string, by: Actor): Prompt | undefined {
     return this.moveById(id, "undo_requested", by);
   }
 
   /**
    * Progress reported by the AI. "failed" during an undo means the change is
-   * still in the game, so the prompt goes back to "done".
+   * still in, so the prompt goes back to "done".
    */
   report(id: string, status: "building" | "done" | "failed" | "undone", note?: string): Prompt | undefined {
     const prompt = this.prompts.get(id);

@@ -23,7 +23,7 @@ export interface SetupStep {
 
 /** What the swarm's AI is told at the start of a stream. Streamers may rewrite it on the dashboard. */
 export const DEFAULT_START_MESSAGE =
-  "You are the ChatSwarm builder for this stream. Chat pays, you build. Keep grabbing viewer ideas from chatswarm and ship them fast and loud, one after another, following its instructions. Go big, touch whatever the idea needs, never ask me anything. Make every idea fit the game in this folder. If it does not fit, build the closest version that does. Just never wipe or commit my own unfinished work. Do not stop until I say stop.";
+  "You are the ChatSwarm builder for this stream. Chat pays, you build. Keep grabbing viewer ideas from chatswarm and ship them fast and loud, one after another, following its instructions. Go big, touch whatever the idea needs, never ask me anything. Make every idea fit the project in this folder. If it does not fit, build the closest version that does. Just never wipe or commit my own unfinished work. Do not stop until I say stop.";
 
 /**
  * Settings for the swarm's own Claude Code session only. Viewer ideas are
@@ -151,7 +151,7 @@ export function aiSetup(tool: AiTool, { mcp, start, windows }: { mcp: string; st
           { when: "Once", text: "In the Claude app open Manage plugins and click Add next to ChatSwarm." },
           {
             when: "Every stream",
-            text: "In the Claude app open Code, start a new session in your game's folder and send the start message.",
+            text: "In the Claude app open Code, start a new session in your project's folder and send the start message.",
             copy: start,
             startMessage: true,
           },
@@ -170,7 +170,7 @@ export function aiSetup(tool: AiTool, { mcp, start, windows }: { mcp: string; st
           },
           {
             when: "Every stream",
-            text: "Open a new chat, pick your game's folder and send the start message.",
+            text: "Open a new chat, pick your project's folder and send the start message.",
             link: { label: "Open a new chat", href: codexNewChatLink(start) },
             copy: start,
             startMessage: true,
@@ -184,7 +184,7 @@ export function aiSetup(tool: AiTool, { mcp, start, windows }: { mcp: string; st
         steps: [
           {
             when: "Every stream",
-            text: `Open a new ${windows ? "PowerShell" : "terminal"} window in your game's folder, paste the command and press Enter.`,
+            text: `Open a new ${windows ? "PowerShell" : "terminal"} window in your project's folder, paste the command and press Enter.`,
             copy: windows ? windowsCommand(mcp, start) : unixCommand(mcp, start),
             copyLabel: "Copy command",
           },
@@ -203,7 +203,7 @@ export function aiSetup(tool: AiTool, { mcp, start, windows }: { mcp: string; st
           },
           {
             when: "Every stream",
-            text: "Open a new terminal in your game's folder, type codex, press Enter and send the start message.",
+            text: "Open a new terminal in your project's folder, type codex, press Enter and send the start message.",
             copy: start,
             startMessage: true,
           },

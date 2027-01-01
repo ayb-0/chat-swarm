@@ -65,4 +65,16 @@ describe("Swarms", () => {
     await swarms.settingsChanged(id);
     expect(FakeSocket.opened).toBe(2);
   });
+
+  it("counts the AI as connected from its first call until it goes quiet", async () => {
+    const swarm = await swarms.get(await accounts.create("Streamer"));
+    expect(swarm.agentConnected()).toBe(false);
+    swarm.agentSeen();
+    expect(swarm.agentConnected()).toBe(true);
+
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(now + 3 * 60_000);
+    expect(swarm.agentConnected()).toBe(false);
+    vi.restoreAllMocks();
+  });
 });

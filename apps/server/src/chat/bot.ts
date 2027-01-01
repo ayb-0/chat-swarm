@@ -28,13 +28,15 @@ export class ChatBot {
      * shared when someone asks what !swarm is.
      */
     private readonly pageUrls: Partial<Record<string, string>> = {},
+    /** Asked on every announcement, so chat is never promised a build nobody is there to do. */
+    private readonly agentConnected: () => boolean = () => true,
   ) {}
 
   async start(): Promise<void> {
     await Promise.all(this.channels.map((channel) => channel.connect((message) => this.handle(message, channel))));
     this.unsubscribe = this.queue.onChange((change) => {
       if (change.type === "paused") return this.say(change.paused ? "Swarm paused." : "Swarm is back.");
-      const announcement = announce(change.prompt, this.keyword(), this.queue.position(change.prompt.id));
+      const announcement = announce(change.prompt, this.keyword(), this.queue.position(change.prompt.id), this.agentConnected());
       if (announcement) this.say(announcement);
     });
   }
@@ -94,7 +96,9 @@ export class ChatBot {
     const url = this.pageUrls[channel.name];
     const page = url ? ` What's building: ${url}` : "";
     void channel
-      .say(`Donate, cheer or Super Chat with "${this.keyword()} your idea" and the AI might build it live. Ideas are not guaranteed.${page}`)
+      .say(
+        `Donate, cheer or Super Chat with "${this.keyword()} your idea" and the AI might build it live. Ideas are not guaranteed.${page}`,
+      )
       .catch(() => {});
   }
 
@@ -108,7 +112,7 @@ export class ChatBot {
 }
 
 /** What chat should hear about the latest change to a prompt, if anything. */
-function announce(prompt: Prompt, keyword: string, position: number | undefined): string | undefined {
+function announce(prompt: Prompt, keyword: string, position: number | undefined, agentConnected: boolean): string | undefined {
   const { number, text } = prompt;
   const viewer = `@${prompt.donation.viewer}`;
   const change = prompt.history.at(-1)!;
@@ -122,6 +126,7 @@ function announce(prompt: Prompt, keyword: string, position: number | undefined)
     case "approved":
       // Sent again after a lost delivery: chat already heard about it.
       if (prompt.history.at(-2)?.status === "delivered") return undefined;
+      if (!agentConnected) return `#${number} approved: "${short(text)}". It waits until the streamer's AI is connected.`;
       return position === 1 || position === undefined
         ? `#${number} approved: "${short(text)}". The swarm builds it next.`
         : `#${number} approved: "${short(text)}". ${capitalize(ordinal(position))} in line.`;
@@ -129,16 +134,19 @@ function announce(prompt: Prompt, keyword: string, position: number | undefined)
       return `The swarm is building #${number} from ${viewer}.`;
     case "done":
       return prompt.history.at(-2)?.status === "undoing"
-        ? `Could not undo #${number}. It stays in the game.`
-        : `#${number} is in the game. GG ${viewer}!`;
+        ? `Could not undo #${number}. It stays in.`
+        : `#${number} is built. GG ${viewer}!`;
     case "failed":
       return `The swarm could not build #${number}. Sorry ${viewer}!`;
     case "skipped":
       return change.by.kind === "system" && prompt.safety.level === "block"
         ? `${viewer} your ${keyword} idea was blocked by the safety check. Thanks for the support!`
         : `${viewer} #${number} was skipped. Thanks for the support!`;
+    case "undo_requested":
+      // With an AI there the undo follows within moments, and that gets its own message.
+      return agentConnected ? undefined : `#${number} gets taken out once the streamer's AI is connected.`;
     case "undone":
-      return `#${number} was taken back out of the game.`;
+      return `#${number} was taken back out.`;
     default:
       return undefined;
   }

@@ -32,7 +32,7 @@ const ACTIONS: Partial<
  * `access` is the query that opens it: a key, or a channel for a logged-in moderator.
  */
 function Queue({ access, title }: { access: string; title: string }) {
-  const { prompts, paused, connected } = useLiveQueue(access);
+  const { prompts, paused, connected, agentConnected } = useLiveQueue(access);
   const run = useAction();
 
   const post = (path: string) => run(() => api("POST", `${path}?${access}`));
@@ -53,6 +53,11 @@ function Queue({ access, title }: { access: string; title: string }) {
       <p className={paused ? "warn" : "muted"} style={{ margin: "0 0 12px" }}>
         {!connected ? "Disconnected, retrying…" : paused ? "Paused: nothing goes to the AI" : "Live"}
       </p>
+      {connected && !agentConnected && (
+        <p className="notice" role="status">
+          <b>The AI is not connected.</b> Approved ideas and undos wait until the streamer starts it.
+        </p>
+      )}
       {prompts.length === 0 && connected && <p className="muted">No prompts yet.</p>}
       {prompts.map((prompt) => (
         <PromptCard

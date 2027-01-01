@@ -21,10 +21,13 @@ function fakeApi(reply: object, status = 200) {
               stop_sequence: null,
               usage: { input_tokens: 1, output_tokens: 1 },
             };
-      return new Response(JSON.stringify(status === 200 ? body : { type: "error", error: { type: "invalid_request_error", message: "no" } }), {
-        status,
-        headers: { "content-type": "application/json" },
-      });
+      return new Response(
+        JSON.stringify(status === 200 ? body : { type: "error", error: { type: "invalid_request_error", message: "no" } }),
+        {
+          status,
+          headers: { "content-type": "application/json" },
+        },
+      );
     }),
   );
   return requests;
@@ -51,6 +54,11 @@ describe("built-in rules", () => {
   it("lets normal game ideas through, including game words that sound like secrets", async () => {
     expect(await check("make the floor lava")).toEqual({ level: "ok" });
     expect(await check("collect 10 tokens to open the secret level")).toEqual({ level: "ok" });
+  });
+
+  it("lets ideas through that say how to build something", async () => {
+    const idea = "create PBR materials and take screenshots and give them to new subagents until it looks like real life";
+    expect(await check(idea)).toEqual({ level: "ok" });
   });
 
   it("never claims an AI review without an API key", async () => {

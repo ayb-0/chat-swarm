@@ -79,14 +79,14 @@ export function Story() {
       <Scene
         wide
         title="Bad idea? Undo it."
-        text="Every idea is its own commit, so taking one out leaves the rest of your game alone."
+        text="Every idea is its own commit, so taking one out leaves the rest of your project alone."
       >
         <div className="chat">
           <p>
             <b style={{ color: "#ffc857" }}>a_mod</b> <em>!undo 42</em>
           </p>
           <p className="answer">
-            <b style={{ color: "#8ce99a" }}>ChatSwarmBot</b> #42 was taken back out of the game.
+            <b style={{ color: "#8ce99a" }}>ChatSwarmBot</b> #42 was taken back out.
           </p>
         </div>
       </Scene>

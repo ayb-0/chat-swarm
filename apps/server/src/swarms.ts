@@ -26,6 +26,8 @@ export interface Swarm {
   status(): ConnectionStatus[];
   /** The streamer's AI asked for work; it counts as connected for a while after. */
   agentSeen(): void;
+  /** Whether the streamer's AI is there to pick up approved ideas and undos. Without it they wait. */
+  agentConnected(): boolean;
 }
 
 const PLATFORM_LABELS: Record<Platform, string> = { twitch: "Twitch", youtube: "YouTube", kick: "Kick" };
@@ -274,6 +276,10 @@ class Running implements Swarm {
     this.agentLastSeen = Date.now();
   }
 
+  agentConnected(): boolean {
+    return this.agentStatus().state === "ok";
+  }
+
   /** A failing platform is logged and shown on the dashboard; the others keep working. */
   async connect(connections: Connections): Promise<void> {
     this.connections = connections;
@@ -296,7 +302,13 @@ class Running implements Swarm {
     }
 
     for (const status of connections.chatStatus) this.statuses.set(status.id, status);
-    this.bot = new ChatBot(this.queue, connections.chats, () => this.streamer.settings.rules.keyword, connections.pageUrls);
+    this.bot = new ChatBot(
+      this.queue,
+      connections.chats,
+      () => this.streamer.settings.rules.keyword,
+      connections.pageUrls,
+      () => this.agentConnected(),
+    );
     const botState = await this.bot.start().then(
       () => ({ state: "ok" as const }),
       (error: unknown) => {

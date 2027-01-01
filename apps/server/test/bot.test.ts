@@ -36,14 +36,14 @@ function donation(message: string): Donation {
   };
 }
 
-async function setup() {
+async function setup(agentConnected?: () => boolean) {
   const queue = await PromptQueue.open({
     store: memoryPromptStore(),
     safety: async () => ({ level: "ok" }),
     settings: () => ({ rules: DEFAULT_RULES, autoApprove: false, queueLimit: 5 }),
   });
   const chat = fakeChat();
-  await new ChatBot(queue, [chat.channel], () => "!swarm").start();
+  await new ChatBot(queue, [chat.channel], () => "!swarm", {}, agentConnected).start();
   return { queue, chat };
 }
 
@@ -118,6 +118,24 @@ describe("ChatBot", () => {
     for (const n of [3, 4, 5]) chat.type({ user: "mod", isModerator: true, text: `!approve ${n}` });
     chat.type({ user: "mod", isModerator: true, text: "!approve 6" });
     expect(chat.said.at(-1)).toBe("The queue is full: 5 ideas are waiting for the AI. Approve #6 once one is built.");
+  });
+
+  it("says an idea or undo waits while the AI is not connected, and not a word about waiting once it is", async () => {
+    let connected = false;
+    const { queue, chat } = await setup(() => connected);
+    const waiting = (await queue.receive(donation("!swarm lava")))!;
+    chat.type({ user: "mod", isModerator: true, text: "!approve 1" });
+    expect(chat.said.at(-1)).toBe('#1 approved: "lava". It waits until the streamer\'s AI is connected.');
+
+    await queue.takeNext(0);
+    queue.report(waiting.id, "done");
+    chat.type({ user: "mod", isModerator: true, text: "!undo 1" });
+    expect(chat.said.at(-1)).toBe("#1 gets taken out once the streamer's AI is connected.");
+
+    connected = true;
+    await queue.receive(donation("!swarm frogs"));
+    chat.type({ user: "mod", isModerator: true, text: "!approve 2" });
+    expect(chat.said.at(-1)).toBe('#2 approved: "frogs". The swarm builds it next.');
   });
 
   it("ignores moderator commands from viewers", async () => {

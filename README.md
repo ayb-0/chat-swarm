@@ -21,7 +21,7 @@ npm run dev
 Open http://localhost:3000 and click **Log in as a test streamer**. The dashboard has everything on one page:
 
 1. **Connections** – your channels (Twitch, Kick, YouTube) and tip service (Streamlabs, StreamElements).
-2. **Chat's AI** – connect Claude Code or Codex, in the app or the CLI, and start a separate session for chat in your game's folder. The Claude Code CLI setup is the safest: it has no web access and stays inside that folder.
+2. **Chat's AI** – connect Claude Code or Codex, in the app or the CLI, and start a separate session for chat in your project's folder. The Claude Code CLI setup is the safest: it has no web access and stays inside that folder.
 3. **Links** – add the alert to OBS as a Browser Source and the queue as a Custom Browser Dock.
 4. **Price and rules** – keyword, lowest tip per currency, how many ideas may wait, chat bot.
 5. **Try it for free** – send a test idea, approve it in the queue and watch the AI build it.

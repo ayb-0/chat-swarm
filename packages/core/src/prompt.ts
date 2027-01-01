@@ -26,7 +26,7 @@ export interface Prompt {
  * done            the AI reported it finished
  * failed          the AI reported it could not build it
  * skipped         rejected by a moderator, the streamer or the safety check
- * undo_requested  someone asked to take a finished prompt back out of the game
+ * undo_requested  someone asked to take a finished prompt back out
  * undoing         the undo was handed to the AI
  * undone          the AI reverted the change
  */
@@ -77,7 +77,7 @@ export function canMove(from: PromptStatus, to: PromptStatus): boolean {
 /** What a streamer's viewers did with ChatSwarm over a period. */
 export interface PromptStats {
   prompts: number;
-  /** Built into the game (done, including ones later undone). */
+  /** Built (done, including ones later undone). */
   built: number;
   skipped: number;
   /** Money that came in with prompts, per currency, largest first. */

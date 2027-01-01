@@ -137,7 +137,7 @@ describe("PromptQueue", () => {
     expect((await queue.takeNext(10))?.prompt.text).toBe("cars");
   });
 
-  it("keeps a prompt in the game when the AI cannot undo it", async () => {
+  it("keeps a prompt when the AI cannot undo it", async () => {
     const queue = await createQueue({ level: "ok", reviewedByAi: true }, true);
     const built = await queue.receive(donation("!swarm lava"));
     await queue.takeNext(10);

@@ -7,6 +7,8 @@ import type { Sessions } from "./session.js";
 
 /** How long someone can keep watching a queue after losing access to it. */
 const RECHECK_MS = 60_000;
+/** How soon moderators see that the AI connected or went away. Nothing announces that, so it is checked. */
+const AGENT_CHECK_MS = 5_000;
 
 /** Whose queue a request may use, and who is acting. */
 interface Access {
@@ -49,12 +51,22 @@ export function registerLive(
     const access = await accessFor(request, ["moderator", "overlay"]);
     if (!access) return socket.close(4401, "No access to this queue");
 
-    const { queue } = access.swarm;
+    const { swarm } = access;
+    const { queue } = swarm;
     // Moderators see everything; the overlay only what was let through.
     const view = access.overlay ? overlayIdea : (prompt: Prompt) => prompt;
     socket.send(
       JSON.stringify({ type: "snapshot", prompts: queue.list().flatMap((p) => view(p) ?? []), paused: queue.isPaused() }),
     );
+    // Only for moderators: the overlay has nothing to do with it.
+    let agentConnected: boolean | undefined;
+    const tellAgent = () => {
+      if (access.overlay || agentConnected === swarm.agentConnected()) return;
+      agentConnected = swarm.agentConnected();
+      socket.send(JSON.stringify({ type: "agent", connected: agentConnected }));
+    };
+    tellAgent();
+    const agentCheck = setInterval(tellAgent, AGENT_CHECK_MS);
     const unsubscribe = queue.onChange((change) => {
       if (change.type === "paused") return socket.send(JSON.stringify(change));
       const prompt = view(change.prompt);
@@ -69,6 +81,7 @@ export function registerLive(
     }, RECHECK_MS);
     socket.on("close", () => {
       clearInterval(recheck);
+      clearInterval(agentCheck);
       unsubscribe();
     });
   });

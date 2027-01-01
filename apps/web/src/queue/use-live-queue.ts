@@ -5,12 +5,15 @@ export interface LiveQueue {
   prompts: Prompt[];
   paused: boolean;
   connected: boolean;
+  /** Whether the streamer's AI is there to build. True until the server says otherwise, so no warning flashes while loading. */
+  agentConnected: boolean;
 }
 
 type Message =
   | { type: "snapshot"; prompts: Prompt[]; paused: boolean }
   | { type: "prompt"; prompt: Prompt }
-  | { type: "paused"; paused: boolean };
+  | { type: "paused"; paused: boolean }
+  | { type: "agent"; connected: boolean };
 
 /**
  * A channel's queue, kept up to date over a WebSocket that reconnects by itself.
@@ -20,6 +23,7 @@ export function useLiveQueue(access: string): LiveQueue {
   const [prompts, setPrompts] = useState(new Map<string, Prompt>());
   const [paused, setPaused] = useState(false);
   const [connected, setConnected] = useState(false);
+  const [agentConnected, setAgentConnected] = useState(true);
 
   useEffect(() => {
     let socket: WebSocket;
@@ -43,6 +47,7 @@ export function useLiveQueue(access: string): LiveQueue {
         }
         if (message.type === "prompt") setPrompts((current) => new Map(current).set(message.prompt.id, message.prompt));
         if (message.type === "paused") setPaused(message.paused);
+        if (message.type === "agent") setAgentConnected(message.connected);
       };
     };
     connect();
@@ -55,5 +60,5 @@ export function useLiveQueue(access: string): LiveQueue {
     };
   }, [access]);
 
-  return { prompts: [...prompts.values()].sort((a, b) => b.number - a.number), paused, connected };
+  return { prompts: [...prompts.values()].sort((a, b) => b.number - a.number), paused, connected, agentConnected };
 }

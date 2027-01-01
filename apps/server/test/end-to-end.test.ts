@@ -205,7 +205,9 @@ describe("ChatSwarm end to end", () => {
     const task = textOf(await waiting);
     expect(task).toContain("make the floor lava");
     expect(task).toContain(prompt.id);
-    expect(task).toContain("Make it fit the game in this project");
+    expect(task).toContain("Make it fit this project");
+    // One open-ended idea must not hold up everyone who tipped after it.
+    expect(task).toContain("one solid pass");
     // The streamer may be coding in the same project: the AI must leave their work alone.
     expect(task).toContain("commit only the files you changed");
 
@@ -421,6 +423,17 @@ describe("Status, public page and admin", () => {
     });
     await client.connect(transport);
     expect((await ai())?.state).toBe("ok");
+
+    // Moderators see it in their queue too.
+    const socket = new WebSocket(`${baseUrl.replace("http", "ws")}/live?key=${keyOf(me.links.dock)}`);
+    const connected = await new Promise<boolean>((resolve) =>
+      socket.addEventListener("message", (event) => {
+        const message = JSON.parse(String(event.data)) as { type: string; connected: boolean };
+        if (message.type === "agent") resolve(message.connected);
+      }),
+    );
+    expect(connected).toBe(true);
+    socket.close();
     await client.close();
   });
 

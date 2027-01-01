@@ -10,7 +10,7 @@ const PLATFORM_NAMES: Record<string, string> = { twitch: "Twitch", kick: "Kick",
 const STATUS_TEXT: Record<PublicIdea["status"], string> = {
   next: "Up next",
   building: "Building now",
-  done: "In the game",
+  done: "Built",
   failed: "Did not work",
   undone: "Taken out",
 };
