@@ -46,6 +46,9 @@ function ChannelPage() {
   return (
     <main className="page">
       <header className="page-header">
+        <a href="/" aria-label="ChatSwarm homepage">
+          <img src="/logo.svg" alt="" width={56} height={56} style={{ display: "block" }} />
+        </a>
         <h1>{channel.displayName}'s swarm</h1>
       </header>
       <section className="card">

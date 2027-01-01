@@ -1,0 +1,759 @@
+/*
+ * The homepage. Same look as the demo video: near-black, big tight type, and
+ * the real screens of the product as the only decoration.
+ */
+/* Not on body: that would still let phones zoom out to the tips outside the screen. */
+#root {
+  overflow-x: clip;
+}
+.home,
+.home-nav,
+.home-footer {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 32px;
+}
+.home-nav {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 22px;
+}
+.home-nav a {
+  padding: 10px 18px;
+  border-radius: 99px;
+  color: var(--text-soft);
+  font-size: 17px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.home-nav a:not(.home-brand):hover {
+  background: var(--code);
+  color: #fff;
+}
+.home-nav .home-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-right: auto;
+  padding: 0;
+  color: #fff;
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+}
+
+.home h1,
+.home h2,
+.home h3 {
+  margin: 0;
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+.home h1 {
+  position: relative;
+  font-size: clamp(64px, min(9.6vw, 15vh), 136px);
+  font-weight: 800;
+  line-height: 0.92;
+}
+/* One word per line, like the end of the demo. */
+.home h1 span {
+  display: block;
+  color: #b266ff;
+}
+.home h2 {
+  margin-bottom: 48px;
+  font-size: clamp(40px, 6vw, 76px);
+  line-height: 1;
+}
+.home h2 span {
+  color: var(--muted);
+}
+.home h3 {
+  font-size: clamp(28px, 3vw, 38px);
+  line-height: 1.08;
+}
+.home > section {
+  margin-bottom: 150px;
+}
+.home-lead {
+  position: relative;
+  max-width: 560px;
+  margin: 28px 0 32px;
+  color: var(--text-soft);
+  font-size: clamp(19px, 1.7vw, 23px);
+  letter-spacing: -0.015em;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.home-note {
+  position: relative;
+  margin: 20px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+  text-align: center;
+}
+.home-start {
+  position: relative;
+  justify-content: center;
+  min-height: 54px;
+}
+
+.home-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 110px;
+  text-align: center;
+}
+
+/* Every tip sits on the logo and is moved away from it, so "back to zero" means "into the logo". */
+.swarm {
+  position: relative;
+  width: 176px;
+  height: 176px;
+  margin: 4px 0 18px;
+}
+.swarm::before {
+  content: "";
+  position: absolute;
+  inset: -420px;
+  background: radial-gradient(circle, rgba(139, 61, 255, 0.3), rgba(139, 61, 255, 0) 62%);
+}
+.swarm-logo {
+  position: relative;
+  z-index: 1;
+  display: block;
+  animation: logo-lands 900ms cubic-bezier(0.34, 1.7, 0.5, 1) both;
+}
+.swarm-tip {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 290px;
+  margin: -43px 0 0 -145px;
+  padding: 14px 18px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  border: 1px solid #423c57;
+  border-radius: 16px;
+  background: #1f1c2a;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  --away: calc(var(--x) * min(50vw, 820px)) var(--y);
+  translate: var(--away);
+  rotate: var(--turn);
+  animation: tip-life 12s calc(500ms + var(--i) * 450ms) infinite both;
+}
+.swarm-tip span {
+  color: var(--hint);
+}
+.swarm-tip b {
+  color: var(--good);
+}
+.swarm-tip p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #fff;
+  font-size: 16px;
+  letter-spacing: -0.015em;
+}
+@keyframes logo-lands {
+  from {
+    opacity: 0;
+    scale: 0.3;
+  }
+}
+@keyframes tip-life {
+  0% {
+    opacity: 0;
+    scale: 0.5;
+    translate: var(--away);
+    border-color: #b266ff;
+    animation-timing-function: cubic-bezier(0.34, 1.6, 0.5, 1);
+  }
+  5% {
+    opacity: 1;
+    scale: 1;
+    border-color: #b266ff;
+  }
+  12% {
+    border-color: #423c57;
+  }
+  78% {
+    opacity: 1;
+    scale: 1;
+    translate: var(--away);
+    rotate: var(--turn);
+    animation-timing-function: cubic-bezier(0.7, 0, 0.9, 0.5);
+  }
+  86% {
+    opacity: 1;
+    scale: 0.08;
+    translate: 0 0;
+    rotate: 40deg;
+  }
+  86.1%,
+  100% {
+    opacity: 0;
+    scale: 0.08;
+    translate: 0 0;
+  }
+}
+
+.home-demo {
+  text-align: center;
+}
+
+/* The story: a big line and a screen in every tile. */
+.story {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.scene {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 44px;
+  padding: 40px;
+  border: 1px solid var(--border);
+  border-radius: 32px;
+  background: radial-gradient(120% 90% at 50% 120%, rgba(139, 61, 255, 0.2), rgba(139, 61, 255, 0) 70%), #110f17;
+}
+.scene.wide {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+}
+.scene.wide > * {
+  flex: 1;
+  min-width: 0;
+}
+.scene-text {
+  max-width: 400px;
+  margin: 12px 0 0;
+  color: var(--hint);
+  font-size: 18px;
+  letter-spacing: -0.01em;
+  line-height: 1.45;
+}
+.screen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  min-height: 210px;
+  font-weight: 500;
+}
+.scene.wide .screen {
+  min-height: 0;
+}
+.screen p {
+  margin: 0;
+}
+.screen em {
+  color: #b266ff;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.chat {
+  display: grid;
+  gap: 6px;
+  font-size: 18px;
+  letter-spacing: -0.01em;
+}
+.chat p {
+  padding: 10px 16px;
+  border-radius: 14px;
+}
+.chat .faded {
+  opacity: 0.35;
+}
+.chat b {
+  margin-right: 6px;
+}
+.chat .lit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  background: rgba(178, 102, 255, 0.16);
+  box-shadow: inset 0 0 0 2px #b266ff;
+}
+.chat .lit strong {
+  margin-left: auto;
+  color: var(--good);
+}
+.scene.wide .chat {
+  padding: 12px;
+  border-radius: 24px;
+  background: #1a1724;
+}
+
+/* The card from the real queue (pages/moderate.tsx). */
+.queue-card {
+  position: relative;
+  padding: 24px 26px;
+  border-radius: 24px;
+  background: #1a1724;
+  box-shadow: inset 0 0 0 2px #423c57;
+}
+.queue-card small {
+  color: var(--hint);
+  font-size: 15px;
+}
+.queue-status::before {
+  content: "pending";
+}
+.queue-card p {
+  margin: 6px 0 18px;
+  font-size: 25px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.queue-buttons {
+  display: flex;
+  gap: 8px;
+  white-space: nowrap;
+}
+.queue-buttons span {
+  padding: 10px 20px;
+  border-radius: 99px;
+  background: #2f2a3d;
+  font-size: 16px;
+  font-weight: 600;
+}
+.queue-buttons .approve {
+  background: var(--good);
+  color: #10240f;
+}
+.queue-buttons .block {
+  color: var(--bad);
+}
+.pointer {
+  position: absolute;
+  left: 84px;
+  bottom: 4px;
+}
+.seen .pointer {
+  animation: pointer-in 900ms 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.seen .approve {
+  animation: press 260ms 1100ms both;
+}
+.seen .queue-card {
+  animation: approved 900ms 1230ms both;
+}
+.seen .queue-status::before {
+  animation: says-approved 1ms 1230ms both;
+}
+@keyframes pointer-in {
+  from {
+    opacity: 0;
+    translate: 240px 90px;
+  }
+}
+@keyframes press {
+  50% {
+    scale: 0.9;
+  }
+}
+@keyframes approved {
+  0% {
+    box-shadow: inset 0 0 0 2px #423c57;
+  }
+  20% {
+    box-shadow:
+      inset 0 0 0 2px var(--good),
+      0 0 90px rgba(74, 222, 128, 0.5);
+  }
+  100% {
+    box-shadow:
+      inset 0 0 0 2px var(--good),
+      0 0 30px rgba(74, 222, 128, 0.12);
+  }
+}
+@keyframes says-approved {
+  to {
+    content: "approved";
+    color: var(--good);
+  }
+}
+
+.builder {
+  display: grid;
+  gap: 8px;
+  padding: 20px;
+  border-radius: 24px;
+  background: #1a1724;
+  box-shadow: inset 0 0 0 2px #423c57;
+}
+.builder-idea {
+  margin-bottom: 8px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: rgba(178, 102, 255, 0.14);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.builder-idea small {
+  display: block;
+  color: #c79bff;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.builder code {
+  overflow: hidden;
+  padding: 0 4px;
+  background: none;
+  color: #9be9b0;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+.builder p {
+  padding: 4px 4px 0;
+  color: var(--good);
+  font-size: 16px;
+  font-weight: 600;
+}
+.seen .builder code {
+  animation: typed 500ms steps(30) both;
+}
+.seen .builder code:nth-of-type(1) {
+  animation-delay: 300ms;
+}
+.seen .builder code:nth-of-type(2) {
+  animation-delay: 800ms;
+}
+.seen .builder code:nth-of-type(3) {
+  animation-delay: 1300ms;
+}
+.seen .builder p {
+  animation: pop-up 400ms 1900ms cubic-bezier(0.34, 1.6, 0.5, 1) both;
+}
+.seen .chat .lit,
+.seen .alert-preview {
+  animation: pop-up 600ms 200ms cubic-bezier(0.34, 1.5, 0.5, 1) both;
+}
+.seen .alert-preview {
+  animation:
+    pop-up 600ms 200ms cubic-bezier(0.34, 1.5, 0.5, 1) both,
+    alert-shimmer 4s linear infinite;
+}
+.seen .chat .answer {
+  animation: pop-up 500ms 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes typed {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes pop-up {
+  from {
+    opacity: 0;
+    translate: 0 24px;
+    scale: 0.92;
+  }
+}
+
+.home-end {
+  padding: 40px 0 10px;
+  text-align: center;
+}
+.home-end h2 {
+  margin-bottom: 0;
+}
+.home-end .home-lead {
+  margin: 22px auto 32px;
+}
+.home-end h2 span {
+  color: #b266ff;
+}
+.home-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  padding-bottom: 40px;
+}
+.home-footer a {
+  color: var(--muted);
+  font-size: 15px;
+  text-decoration: none;
+}
+.home-footer a:hover {
+  color: #fff;
+}
+
+/* Same look as the alert in the OBS overlay. */
+.alert-preview {
+  padding: 3px;
+  border-radius: 18px;
+  background: linear-gradient(120deg, #7c3aed, #22d3ee, #f472b6, #7c3aed);
+  background-size: 300% 300%;
+  animation: alert-shimmer 4s linear infinite;
+  box-shadow:
+    0 0 32px rgba(124, 58, 237, 0.45),
+    0 0 80px rgba(34, 211, 238, 0.2);
+}
+.alert-preview-inner {
+  background: rgba(12, 10, 24, 0.95);
+  border-radius: 15px;
+  padding: 20px 24px;
+  color: #fff;
+}
+.alert-preview-title {
+  font-size: 23px;
+  font-weight: 700;
+}
+.alert-preview-title span {
+  color: #22d3ee;
+  margin-left: 6px;
+}
+.alert-preview-idea {
+  margin-top: 6px;
+  font-size: 20px;
+  color: #e9e5ff;
+}
+.alert-preview-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  color: #a78bfa;
+}
+@keyframes alert-shimmer {
+  to {
+    background-position: 300% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .alert-preview {
+    animation: none;
+  }
+}
+
+/* The browser reserves the right space before anything loads. */
+.demo {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #0b0b0d;
+  box-shadow:
+    0 0 0 1px rgba(167, 139, 250, 0.35),
+    0 24px 90px rgba(124, 58, 237, 0.35);
+}
+.demo.tall {
+  aspect-ratio: 9 / 16;
+}
+.demo video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+/* The corner that stays empty: alerts are at the bottom left, or at the top in the tall clip. */
+.demo-buttons {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  gap: 8px;
+}
+.demo-buttons button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+}
+.demo-buttons button:hover {
+  background: #7c3aed;
+}
+/* The volume slides out of the sound button: on hover, or on touch screens while the sound is on. */
+.demo-sound {
+  display: flex;
+  align-items: center;
+  border-radius: 20px;
+}
+.demo-sound input {
+  width: 0;
+  height: 40px;
+  margin: 0;
+  opacity: 0;
+  accent-color: #fff;
+  cursor: pointer;
+  transition:
+    width 150ms ease,
+    opacity 150ms ease;
+}
+.demo-sound:hover,
+.demo-sound:focus-within {
+  background: rgba(0, 0, 0, 0.65);
+}
+.demo-sound:hover input,
+.demo-sound:focus-within input {
+  width: 96px;
+  margin: 0 2px 0 14px;
+  opacity: 1;
+}
+.demo-sound:hover button,
+.demo-sound:focus-within button {
+  background: transparent;
+}
+@media (hover: none) {
+  .demo-sound.on {
+    background: rgba(0, 0, 0, 0.65);
+  }
+  .demo-sound.on input {
+    width: 96px;
+    margin: 0 2px 0 14px;
+    opacity: 1;
+  }
+}
+/* Pause stays out of the way until someone reaches for the video. */
+.demo-buttons .quiet {
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+.demo:hover .quiet,
+.demo-buttons .quiet:focus-visible {
+  opacity: 1;
+}
+
+/* Less room beside the headline, so the tips get smaller and move out. */
+@media (max-width: 1240px) {
+  .swarm-tip {
+    width: 240px;
+    margin-left: -120px;
+    font-size: 13px;
+    --away: calc(var(--x) * 60vw) var(--y);
+  }
+  .swarm-tip p {
+    font-size: 14px;
+  }
+}
+@media (max-width: 900px) {
+  .home,
+  .home-nav,
+  .home-footer {
+    padding-right: 18px;
+    padding-left: 18px;
+  }
+  .home > section {
+    margin-bottom: 100px;
+  }
+  .home h2 {
+    margin-bottom: 32px;
+  }
+  .story {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .scene,
+  .scene.wide {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 28px;
+    padding: 26px 20px;
+    border-radius: 26px;
+  }
+  .screen {
+    min-height: 0;
+  }
+  /* No room next to the headline: the tips gather around the logo instead. */
+  .swarm {
+    margin: 26px 0 34px;
+  }
+  .swarm-tip {
+    --away: calc(var(--x) * 54vw) calc((var(--y) - 90px) * 0.62);
+  }
+  .swarm-tip:nth-child(n + 5) {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .swarm,
+  .swarm-logo {
+    width: 140px;
+    height: 140px;
+  }
+  .swarm-tip {
+    width: 172px;
+    margin: -32px 0 0 -86px;
+    padding: 9px 12px;
+    font-size: 12px;
+  }
+  .swarm-tip p {
+    overflow: hidden;
+    font-size: 12px;
+    text-overflow: ellipsis;
+  }
+  .home-nav {
+    padding-top: 14px;
+  }
+  .home-nav a {
+    padding: 8px;
+    font-size: 15px;
+  }
+  .home-nav .home-brand {
+    gap: 8px;
+    font-size: 21px;
+  }
+  .home-brand img {
+    width: 44px;
+    height: 44px;
+  }
+  .home-start {
+    flex-direction: column;
+    width: 100%;
+  }
+  .chat {
+    font-size: 16px;
+  }
+  .queue-card {
+    padding: 20px 18px;
+  }
+  .queue-buttons {
+    gap: 6px;
+  }
+  .queue-buttons span {
+    padding: 9px 12px;
+    font-size: 14px;
+  }
+  .pointer {
+    left: 62px;
+  }
+  .builder code {
+    font-size: 12px;
+  }
+}
+/* Everything in its final place, without moving. */
+@media (prefers-reduced-motion: reduce) {
+  .home-hero *,
+  .scene * {
+    animation: none !important;
+  }
+}

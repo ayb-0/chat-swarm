@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-/** Below this width the wide clip's chat is too small to read, so phones get a vertical cut. */
+/** Below this width the wide clip's text is too small to read, so phones get a vertical cut. */
 const PHONE = "(max-width: 600px)";
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 /** Full volume is a lot when you did not expect music. */

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import type { ModChannel, Platform, Prompt, PromptStatus, ServerFeatures } from "@chatswarm/core";
+import type { ModChannel, Prompt, PromptStatus, ServerFeatures } from "@chatswarm/core";
 import { api } from "../api";
+import { LoginButtons } from "../logins";
 import { useLiveQueue } from "../queue/use-live-queue";
 import { ToastProvider, useAction } from "../toast";
 import "../styles.css";
@@ -42,7 +43,8 @@ function Queue({ access, title }: { access: string; title: string }) {
   return (
     <main className="page app" style={{ padding: 12 }}>
       <header className="page-header" style={{ flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
-        <h1 style={{ fontSize: 16 }}>{title}</h1>
+        {/* Small in the OBS dock, a real page title in a browser. */}
+        <h1 style={{ fontSize: "clamp(17px, 3.4vw, 32px)" }}>{title}</h1>
         <button onClick={() => post(paused ? "/api/queue/resume" : "/api/queue/pause")}>{paused ? "Resume" : "Pause"}</button>
         <button className="danger" onClick={panic}>
           Panic
@@ -74,7 +76,7 @@ function PromptCard({ prompt, onAction }: { prompt: Prompt; onAction: (action: s
       <div className="muted">
         #{prompt.number} · {viewer} · {amount} · {prompt.status.replace("_", " ")}
       </div>
-      <div style={{ margin: "4px 0 6px", fontSize: 15, wordBreak: "break-word" }}>{prompt.text}</div>
+      <div style={{ margin: "4px 0 6px", fontSize: "clamp(15px, 2vw, 20px)", wordBreak: "break-word" }}>{prompt.text}</div>
       {prompt.safety.level !== "ok" && (
         <div className={prompt.safety.level === "block" ? "error" : "warn"} style={{ marginBottom: 6 }}>
           {prompt.safety.level === "block" ? "Blocked" : "Warning"}: {prompt.safety.reason}
@@ -88,12 +90,6 @@ function PromptCard({ prompt, onAction }: { prompt: Prompt; onAction: (action: s
     </div>
   );
 }
-
-const LOGINS: { platform: Platform; label: string; color: string }[] = [
-  { platform: "twitch", label: "Log in with Twitch", color: "#9146ff" },
-  { platform: "kick", label: "Log in with Kick", color: "#1f8b0f" },
-  { platform: "youtube", label: "Log in with YouTube", color: "#e62117" },
-];
 
 type ModState = { kind: "loading" } | { kind: "login"; features: ServerFeatures } | { kind: "in"; channels: ModChannel[] };
 
@@ -145,22 +141,14 @@ function ModHome() {
 
 function ModLogin({ features }: { features: ServerFeatures }) {
   return (
-    <main className="page" style={{ maxWidth: 420, marginTop: "10vh" }}>
-      <h1 style={{ fontSize: 24, margin: "0 0 8px" }}>Moderate a ChatSwarm queue</h1>
+    <main className="page" style={{ maxWidth: 560, marginTop: "10vh" }}>
+      <img src="/logo.svg" alt="" width={88} height={88} />
+      <h1 className="title">Moderate a ChatSwarm queue</h1>
       <p className="hint" style={{ fontSize: 15 }}>
         Log in with the account you moderate with. ChatSwarm checks which channels you are a mod in; no link needed.
       </p>
-      <div className="home-logins">
-        {LOGINS.filter(({ platform }) => features.logins[platform]).map(({ platform, label, color }) => (
-          <a
-            key={platform}
-            className="button primary brand"
-            href={`/auth/${platform}?as=mod`}
-            style={{ background: color, borderColor: color }}
-          >
-            {label}
-          </a>
-        ))}
+      <div className="logins">
+        <LoginButtons features={features} moderator />
       </div>
     </main>
   );
@@ -173,7 +161,7 @@ function NoChannels() {
   };
   return (
     <main className="page" style={{ maxWidth: 520, marginTop: "10vh" }}>
-      <h1 style={{ fontSize: 22, margin: "0 0 8px" }}>No channels yet</h1>
+      <h1 className="title">No channels yet</h1>
       <p className="hint" style={{ fontSize: 15 }}>
         You don't moderate any channel that uses ChatSwarm yet. Twitch mods show up automatically. On Kick and YouTube, send any
         message in the streamer's chat while you have your mod badge, or ask the streamer to add you in their dashboard. Then

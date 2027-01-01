@@ -32,7 +32,7 @@ function DashboardPage() {
       <header className="page-header">
         <span className="brand">
           <a href="/" aria-label="ChatSwarm homepage" title="Homepage">
-            <img src="/logo.svg" alt="" width={28} height={28} />
+            <img src="/logo.svg" alt="" width={44} height={44} />
           </a>
           {data.streamer.displayName}
         </span>
